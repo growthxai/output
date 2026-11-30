@@ -59,16 +59,18 @@ Create a new Output project with the standard file structure:
 
 ```bash
 output init [folder-name]
+output init my-project --scaffold-only
 ```
 
 <ParamField path="folder-name" type="string">
-  Name of the project folder to create
+  Name of the project folder to create. Required with `--scaffold-only`.
 </ParamField>
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--skip-env` | false | Skip interactive environment variable setup |
-| `--scaffold-only` | false | Write project files and the credentials template without external setup. Requires a folder name. |
+| `--skip-git` | false | Skip git repository initialization |
+| `--scaffold-only` | false | For agents and CI: write project files and the credentials template only (no install, git, Claude, credentials key, or prompts). Requires a folder name. |
 
 ### output dev
 
