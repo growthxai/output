@@ -58,6 +58,7 @@ export class CatalogPublisher extends CancelableRunner {
 
     try {
       await this.#client.workflow.start( WORKFLOW_CATALOG, {
+        // The worker polls a task queue named after the catalog id, which is also this workflow's id
         taskQueue: this.#workflowId,
         workflowId: this.#workflowId,
         workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,

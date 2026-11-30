@@ -1,4 +1,3 @@
-import { Runtime } from '@temporalio/worker';
 import { loadActivities } from './loader/activities.js';
 import { loadWorkflows } from './loader/workflows.js';
 import { loadHooks } from './loader/hooks.js';
@@ -18,7 +17,7 @@ import { TemporalConnectionMonitor } from './connection_monitor.js';
 import { bindGlobalFunctions } from './global_functions.js';
 import { setupClientConfig } from '#temporal/client';
 import { serializeError } from '#helpers/error_serializer';
-import { setupTemporalLogger } from './temporal_logger.js';
+import { setupTemporalLogger, flushTemporalLogs } from './temporal_logger.js';
 import { WorkerRunner } from './worker_runner.js';
 import { shutdownServices } from './shutdown.js';
 import { init as initCredentials } from '#credentials/init';
@@ -143,8 +142,8 @@ execute()
     const shutdownStartedAt = Date.now();
     await shutdownServices( services );
 
-    // Temporal buffers its forwarded logs for 100ms, its shutdown logs are lost on a fast exit otherwise
-    Runtime.instance().flushLogs();
+    // flush any logs that were not printed by Temporal yet
+    flushTemporalLogs();
 
     const hasError = signal.aborted && !( signal.reason instanceof KillSignError );
     if ( hasError ) {

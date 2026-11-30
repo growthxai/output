@@ -10,7 +10,7 @@ const {
   createCatalogMock,
   createConnectionMock,
   createWorkerMock,
-  flushLogsMock,
+  flushTemporalLogsMock,
   flushPendingHooksMock,
   hashSourceCodeMock,
   interruption,
@@ -144,7 +144,7 @@ const {
     createCatalogMock: vi.fn().mockReturnValue( { workflowNames: [ 'demo' ] } ),
     createConnectionMock: vi.fn(),
     createWorkerMock: vi.fn(),
-    flushLogsMock: vi.fn(),
+    flushTemporalLogsMock: vi.fn(),
     flushPendingHooksMock: vi.fn().mockResolvedValue( undefined ),
     hashSourceCodeMock: vi.fn().mockResolvedValue( 'catalog-hash' ),
     interruption,
@@ -196,7 +196,7 @@ vi.mock( './create_connection.js', () => ( { createConnection: createConnectionM
 vi.mock( './worker_initializer.js', () => ( { createWorker: createWorkerMock } ) );
 vi.mock( './telemetry.js', () => ( { setupTelemetry: setupTelemetryMock, logIsolateSizing: logIsolateSizingMock } ) );
 vi.mock( './global_functions.js', () => ( { bindGlobalFunctions: bindGlobalFunctionsMock } ) );
-vi.mock( './temporal_logger.js', () => ( { setupTemporalLogger: setupTemporalLoggerMock } ) );
+vi.mock( './temporal_logger.js', () => ( { setupTemporalLogger: setupTemporalLoggerMock, flushTemporalLogs: flushTemporalLogsMock } ) );
 vi.mock( './log_hooks.js', () => ( {} ) );
 vi.mock( './interruption.js', () => ( {
   setupInterruptionHandler: setupInterruptionHandlerMock,
@@ -228,7 +228,6 @@ vi.mock( '../llm/pricing/job.js', () => ( {
   } )
 } ) );
 vi.mock( './shutdown.js', () => ( { shutdownServices: shutdownServicesMock } ) );
-vi.mock( '@temporalio/worker', () => ( { Runtime: { instance: () => ( { flushLogs: flushLogsMock } ) } } ) );
 
 const importWorker = async () => {
   vi.resetModules();
@@ -477,10 +476,10 @@ describe( 'worker/index', () => {
       interruption.controller.abort( new interruption.KillSignError( 'SIGTERM' ) );
       await waitForExit();
 
-      expect( flushLogsMock ).toHaveBeenCalledOnce();
+      expect( flushTemporalLogsMock ).toHaveBeenCalledOnce();
       expect( shutdownServicesMock.mock.invocationCallOrder[0] )
-        .toBeLessThan( flushLogsMock.mock.invocationCallOrder[0] );
-      expect( flushLogsMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( flushTemporalLogsMock.mock.invocationCallOrder[0] );
+      expect( flushTemporalLogsMock.mock.invocationCallOrder[0] )
         .toBeLessThan( flushPendingHooksMock.mock.invocationCallOrder[0] );
     } );
   } );

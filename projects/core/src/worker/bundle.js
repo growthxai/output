@@ -1,7 +1,8 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bundleWorkflowCode, Runtime } from '@temporalio/worker';
+import { bundleWorkflowCode } from '@temporalio/worker';
 import { webpackConfigHook } from './bundler_options.js';
+import { flushTemporalLogs, getTemporalLogger } from './temporal_logger.js';
 
 const workflowInterceptorModules = [ join( dirname( fileURLToPath( import.meta.url ) ), 'interceptors/workflow.js' ) ];
 
@@ -20,9 +21,9 @@ export const bundleWorkflows = async workflowsPath => {
       workflowsPath,
       workflowInterceptorModules,
       webpackConfigHook,
-      logger: Runtime.instance().logger
+      logger: getTemporalLogger()
     } );
   } finally {
-    Runtime.instance().flushLogs();
+    flushTemporalLogs();
   }
 };
