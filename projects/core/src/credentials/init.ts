@@ -1,12 +1,12 @@
 import { createChildLogger } from '#logger';
 import { loadGlobal, resolveCredentialRefs } from './credentials.js';
-import { encryptedYamlProvider } from './encrypted_yaml_provider.js';
-import { getProvider } from './provider_registry.js';
+import { isDefaultProvider } from './provider_registry.js';
 
 const log = createChildLogger( 'Credentials' );
 
 export const init = () => {
-  if ( getProvider() === encryptedYamlProvider ) {
+  // Custom providers may hit the network; skip eager load so boot stays local/fast.
+  if ( isDefaultProvider() ) {
     loadGlobal();
   }
   const vars = resolveCredentialRefs();

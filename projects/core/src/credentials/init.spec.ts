@@ -98,11 +98,13 @@ describe( 'init', () => {
     const { setProvider } = await import( './provider_registry.js' );
     const { init } = await import( './init.js' );
 
+    const loadGlobal = vi.fn( () => ( {} ) );
     setProvider( {
-      loadGlobal: () => ( {} ),
+      loadGlobal,
       loadForWorkflow: () => null
     } );
 
     expect( init ).not.toThrow();
+    expect( loadGlobal ).not.toHaveBeenCalled();
   } );
 } );
