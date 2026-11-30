@@ -4,7 +4,7 @@ import { runInit, type InitSteps } from '#services/project_scaffold.js';
 import { getErrorMessage } from '#utils/error_utils.js';
 
 /** Full interactive init (default CLI path). */
-export const DEFAULT_INIT_STEPS: InitSteps = {
+const DEFAULT_INIT_STEPS: InitSteps = {
   checkDeps: true,
   credentialsKey: true,
   configureEnv: true,
@@ -14,12 +14,12 @@ export const DEFAULT_INIT_STEPS: InitSteps = {
   git: true
 };
 
-/** Files and credentials template only (agents / CI). */
-export const SCAFFOLD_ONLY_INIT_STEPS: InitSteps = {
+/** Project files, credentials template and .env only (agents / CI). */
+const SCAFFOLD_ONLY_INIT_STEPS: InitSteps = {
   checkDeps: false,
   credentialsKey: false,
   configureEnv: false,
-  dotenv: false,
+  dotenv: true,
   agents: false,
   install: false,
   git: false
@@ -76,14 +76,13 @@ export default class Init extends Command {
   };
 
   async run(): Promise<void> {
+    const { args, flags } = await this.parse( Init );
+
+    if ( flags['scaffold-only'] && !args.folderName ) {
+      this.error( '--scaffold-only requires a folder name.' );
+    }
+
     try {
-      const { args, flags } = await this.parse( Init );
-
-      if ( flags['scaffold-only'] && !args.folderName ) {
-        this.error( '--scaffold-only requires a folder name.' );
-        return;
-      }
-
       await runInit( {
         folderName: args.folderName,
         steps: buildInitSteps( flags )

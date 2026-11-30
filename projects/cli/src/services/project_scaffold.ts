@@ -274,9 +274,6 @@ interface RunInitState {
   projectPath: string;
 }
 
-const hasPostScaffoldSetup = ( steps: InitSteps ): boolean =>
-  steps.credentialsKey || steps.configureEnv || steps.dotenv || steps.agents || steps.install || steps.git;
-
 /**
  * Run the init command workflow.
  *
@@ -326,10 +323,6 @@ export async function runInit( options: RunInitOptions ): Promise<void> {
     ux.stdout( `Created ${filesCreated.length} project files` );
 
     await createCredentialsTemplate( config.projectPath );
-    if ( !hasPostScaffoldSetup( steps ) ) {
-      ux.stdout( 'Project files are ready.' );
-      return;
-    }
 
     if ( steps.credentialsKey ) {
       initCredentialsAtPath( config.projectPath );
@@ -371,7 +364,7 @@ export async function runInit( options: RunInitOptions ): Promise<void> {
       await maybeInitializeGit( config.projectPath );
     }
 
-    const nextSteps = getProjectSuccessMessage( config.folderName, installSuccess, credentialsConfigured );
+    const nextSteps = getProjectSuccessMessage( config.folderName, installSuccess, credentialsConfigured, steps.credentialsKey );
     ux.stdout( 'Project created successfully!' );
     ux.stdout( nextSteps );
   } catch ( error: unknown ) {

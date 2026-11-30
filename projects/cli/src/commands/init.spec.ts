@@ -2,11 +2,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as projectScaffold from '#services/project_scaffold.js';
 import { UserCancelledError } from '#types/errors.js';
-import Init, {
-  buildInitSteps,
-  DEFAULT_INIT_STEPS,
-  SCAFFOLD_ONLY_INIT_STEPS
-} from './init.js';
+import Init, { buildInitSteps } from './init.js';
+
+const allSteps = { checkDeps: true, credentialsKey: true, configureEnv: true, dotenv: true, agents: true, install: true, git: true };
+const scaffoldOnlySteps = { checkDeps: false, credentialsKey: false, configureEnv: false, dotenv: true, agents: false, install: false, git: false };
 
 describe( 'init command', () => {
   beforeEach( () => {
@@ -20,12 +19,12 @@ describe( 'init command', () => {
   describe( 'buildInitSteps', () => {
     it( 'uses the full default steps when no skip flags are set', () => {
       expect( buildInitSteps( { 'skip-env': false, 'skip-git': false, 'scaffold-only': false } ) )
-        .toEqual( DEFAULT_INIT_STEPS );
+        .toEqual( allSteps );
     } );
 
     it( 'turns off configureEnv and git for the matching skip flags', () => {
       expect( buildInitSteps( { 'skip-env': true, 'skip-git': true, 'scaffold-only': false } ) ).toEqual( {
-        ...DEFAULT_INIT_STEPS,
+        ...allSteps,
         configureEnv: false,
         git: false
       } );
@@ -33,7 +32,7 @@ describe( 'init command', () => {
 
     it( 'uses the scaffold-only preset and ignores skip flags', () => {
       expect( buildInitSteps( { 'skip-env': true, 'skip-git': true, 'scaffold-only': true } ) )
-        .toEqual( SCAFFOLD_ONLY_INIT_STEPS );
+        .toEqual( scaffoldOnlySteps );
     } );
   } );
 
@@ -93,7 +92,7 @@ describe( 'init command', () => {
 
       expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
         folderName: undefined,
-        steps: DEFAULT_INIT_STEPS
+        steps: allSteps
       } );
     } );
 
@@ -143,7 +142,7 @@ describe( 'init command', () => {
 
       expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
         folderName: undefined,
-        steps: { ...DEFAULT_INIT_STEPS, configureEnv: false }
+        steps: { ...allSteps, configureEnv: false }
       } );
     } );
 
@@ -153,7 +152,7 @@ describe( 'init command', () => {
 
       expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
         folderName: undefined,
-        steps: { ...DEFAULT_INIT_STEPS, git: false }
+        steps: { ...allSteps, git: false }
       } );
     } );
 
@@ -163,15 +162,18 @@ describe( 'init command', () => {
 
       expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
         folderName: 'my-project',
-        steps: SCAFFOLD_ONLY_INIT_STEPS
+        steps: scaffoldOnlySteps
       } );
     } );
 
     it( 'requires a folder name for scaffold-only', async () => {
       const cmd = createTestCommand( [], { 'scaffold-only': true } );
-      await cmd.run();
+      cmd.error = vi.fn( ( msg: string ) => {
+        throw new Error( msg );
+      } ) as any;
 
-      expect( cmd.error ).toHaveBeenCalledWith( '--scaffold-only requires a folder name.' );
+      await expect( cmd.run() ).rejects.toThrow( '--scaffold-only requires a folder name.' );
+      expect( cmd.error ).toHaveBeenCalledTimes( 1 );
       expect( projectScaffold.runInit ).not.toHaveBeenCalled();
     } );
 
@@ -181,7 +183,7 @@ describe( 'init command', () => {
 
       expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
         folderName: 'my-project',
-        steps: DEFAULT_INIT_STEPS
+        steps: allSteps
       } );
     } );
   } );

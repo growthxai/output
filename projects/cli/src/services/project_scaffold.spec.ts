@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getProjectConfig, checkDependencies, createSigintHandler } from './project_scaffold.js';
+import { getProjectConfig, checkDependencies, createSigintHandler, runInit } from './project_scaffold.js';
 import { UserCancelledError } from '#types/errors.js';
 
 // Mock the framework version utility
@@ -37,6 +37,9 @@ vi.mock( '#services/docker.js', () => ( {
 } ) );
 vi.mock( '#utils/claude.js', () => ( {
   isClaudeCliAvailable: vi.fn().mockReturnValue( true )
+} ) );
+vi.mock( './messages.js', () => ( {
+  getProjectSuccessMessage: vi.fn().mockReturnValue( '' )
 } ) );
 
 vi.mock( '@oclif/core', () => ( {
@@ -125,6 +128,41 @@ describe( 'project_scaffold', () => {
       vi.mocked( confirm ).mockResolvedValue( false );
 
       await expect( checkDependencies() ).rejects.toThrow( UserCancelledError );
+    } );
+  } );
+
+  describe( 'runInit', () => {
+    it( 'writes only project files, the credentials template and .env for scaffold-only steps', async () => {
+      const fs = ( await import( 'node:fs/promises' ) ).default;
+      const { confirm } = await import( '#utils/prompt.js' );
+      const { isDockerInstalled } = await import( '#services/docker.js' );
+      const { executeCommandWithMessages } = await import( '#utils/process.js' );
+      const { initCredentialsAtPath } = await import( './credentials_service.js' );
+      const { configureCredentials } = await import( './credentials_configurator.js' );
+      const { getTemplateFiles } = await import( './template_processor.js' );
+      const { getProjectSuccessMessage } = await import( './messages.js' );
+      vi.mocked( getTemplateFiles ).mockResolvedValue( [] );
+
+      await runInit( {
+        folderName: 'my-project',
+        steps: { checkDeps: false, credentialsKey: false, configureEnv: false, dotenv: true, agents: false, install: false, git: false }
+      } );
+
+      expect( fs.writeFile ).toHaveBeenCalledWith(
+        expect.stringContaining( 'credentials.yml.template' ),
+        expect.any( String ),
+        'utf-8'
+      );
+      expect( isDockerInstalled ).not.toHaveBeenCalled();
+      expect( initCredentialsAtPath ).not.toHaveBeenCalled();
+      expect( configureCredentials ).not.toHaveBeenCalled();
+      expect( fs.copyFile ).toHaveBeenCalledWith(
+        expect.stringContaining( '.env.example' ),
+        expect.stringMatching( /\.env$/ )
+      );
+      expect( executeCommandWithMessages ).not.toHaveBeenCalled();
+      expect( confirm ).not.toHaveBeenCalled();
+      expect( getProjectSuccessMessage ).toHaveBeenCalledWith( 'my-project', false, false, false );
     } );
   } );
 
