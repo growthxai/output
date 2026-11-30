@@ -65,6 +65,11 @@ const envVarMapping = {
 
 const loadedVarsCache = new Map();
 
+/**
+ * Validates and caches the given configs on first read, later reads return the cached values.
+ * @param {...string} names - config names from the env var mapping
+ * @returns {object} the config values, keyed by config name
+ */
 export const loadVars = ( ...names ) => {
   const result = {};
   for ( const name of names ) {
@@ -88,3 +93,9 @@ export const loadVars = ( ...names ) => {
   }
   return result;
 };
+
+/**
+ * Validates and caches every config at once, so any invalid env var fails in a single call.
+ * @returns {object} every config value, keyed by config name
+ */
+export const loadAllVars = () => loadVars( ...Object.keys( envVarMapping ) );

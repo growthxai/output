@@ -163,6 +163,66 @@ describe( 'worker/config_provider', () => {
     expect( () => loadVars( 'nonExistentVar' ) ).toThrow( 'Invalid config name nonExistentVar' );
   } );
 
+  it( 'returns the cached value on later calls, without reading the environment again', async () => {
+    vi.stubEnv( 'TEMPORAL_ADDRESS', 'first:7233' );
+    const loadVars = await importLoadVars();
+    loadVars( 'temporalAddress' );
+
+    vi.stubEnv( 'TEMPORAL_ADDRESS', 'second:7233' );
+
+    expect( loadVars( 'temporalAddress' ) ).toEqual( { temporalAddress: 'first:7233' } );
+  } );
+
+  it( 'caches the names loaded before an invalid one, but not the invalid one', async () => {
+    vi.stubEnv( 'TEMPORAL_ADDRESS', 'first:7233' );
+    vi.stubEnv( 'OUTPUT_WORKER_TELEMETRY_INTERVAL_MS', 'abc' );
+    const loadVars = await importLoadVars();
+
+    expect( () => loadVars( 'temporalAddress', 'workerTelemetryIntervalMs' ) ).toThrow( 'OUTPUT_WORKER_TELEMETRY_INTERVAL_MS' );
+
+    vi.stubEnv( 'TEMPORAL_ADDRESS', 'second:7233' );
+    vi.stubEnv( 'OUTPUT_WORKER_TELEMETRY_INTERVAL_MS', '1000' );
+
+    expect( loadVars( 'temporalAddress', 'workerTelemetryIntervalMs' ) ).toEqual( {
+      temporalAddress: 'first:7233',
+      workerTelemetryIntervalMs: 1000
+    } );
+  } );
+
+  describe( 'loadAllVars', () => {
+    /** Imports a fresh module so the loaded vars cache starts empty */
+    const importConfigProvider = async () => {
+      vi.resetModules();
+      return import( './config_provider.js' );
+    };
+
+    it( 'loads every config name', async () => {
+      vi.stubEnv( 'OUTPUT_CATALOG_ID', 'catalog' );
+      const { loadAllVars } = await importConfigProvider();
+
+      expect( Object.keys( loadAllVars() ).sort() ).toEqual( Object.keys( configCases ).sort() );
+    } );
+
+    it( 'throws on an invalid env var', async () => {
+      vi.stubEnv( 'OUTPUT_CATALOG_ID', 'catalog' );
+      vi.stubEnv( 'OUTPUT_WORKER_TELEMETRY_INTERVAL_MS', 'abc' );
+      const { loadAllVars } = await importConfigProvider();
+
+      expect( () => loadAllVars() ).toThrow( 'Invalid value for environment variable OUTPUT_WORKER_TELEMETRY_INTERVAL_MS' );
+    } );
+
+    it( 'caches the values, so later loadVars calls do not read the environment again', async () => {
+      vi.stubEnv( 'OUTPUT_CATALOG_ID', 'catalog' );
+      vi.stubEnv( 'TEMPORAL_ADDRESS', 'first:7233' );
+      const { loadAllVars, loadVars } = await importConfigProvider();
+      loadAllVars();
+
+      vi.stubEnv( 'TEMPORAL_ADDRESS', 'second:7233' );
+
+      expect( loadVars( 'temporalAddress' ) ).toEqual( { temporalAddress: 'first:7233' } );
+    } );
+  } );
+
   Object.entries( configCases ).forEach( ( [ name, { envVar, defaultValue, required, valid, invalid } ] ) => {
     describe( `${name} (${envVar})`, () => {
       if ( required ) {

@@ -25,7 +25,7 @@ import { createWorker } from './worker_initializer.js';
 import { LLMPricingRetriever } from '../llm/pricing/job.js';
 import { parseInvocationArgs } from './parse_invocation_args.js';
 import { createConnection } from './create_connection.js';
-import { loadVars } from './config_provider.js';
+import { loadAllVars, loadVars } from './config_provider.js';
 
 import './log_hooks.js';
 
@@ -39,7 +39,11 @@ const services = {
   workerRunner: null
 };
 
-const shutdownDeadlines = loadVars( 'workerShutdownForceTimeMs', 'workerShutdownGraceTimeMs', 'hookFlushTimeoutMs' );
+const {
+  workerShutdownForceTimeMs: shutdownForceTimeMs,
+  workerShutdownGraceTimeMs: shutdownGraceTimeMs,
+  hookFlushTimeoutMs
+} = loadVars( 'workerShutdownForceTimeMs', 'workerShutdownGraceTimeMs', 'hookFlushTimeoutMs' );
 
 const { callerDir, buildOnly } = parseInvocationArgs();
 
@@ -80,6 +84,9 @@ const execute = async () => {
     return;
   }
 
+  log.info( 'Validating environment variables...' );
+  run( loadAllVars );
+
   log.info( 'Initializing credentials...' );
   run( initCredentials );
 
@@ -105,6 +112,9 @@ const execute = async () => {
 
   run( () => logIsolateSizing( { worker } ) );
 
+  log.info( 'Setting up telemetry...' );
+  run( () => setupTelemetry( { worker } ) );
+
   log.info( 'Publishing catalog workflow...' );
   await run( () => {
     services.catalogPublisher = new CatalogPublisher( { connection, catalog, catalogHash, signal } );
@@ -116,9 +126,6 @@ const execute = async () => {
     services.llmPricingRetriever = new LLMPricingRetriever( { signal } );
     services.llmPricingRetriever.start();
   } );
-
-  log.info( 'Setting up telemetry...' );
-  run( () => setupTelemetry( { worker } ) );
 
   /**
    * Runs the worker and connection monitor together
@@ -137,7 +144,7 @@ const execute = async () => {
 execute()
   .catch( async error => abortController.abort( error ) )
   .finally( async () => {
-    log.info( 'Shutting down', shutdownDeadlines );
+    log.info( 'Shutting down', { shutdownForceTimeMs, shutdownGraceTimeMs, hookFlushTimeoutMs } );
 
     const shutdownStartedAt = Date.now();
     await shutdownServices( services );
@@ -156,7 +163,7 @@ execute()
     }
 
     log.info( 'Flushing hook callbacks...' );
-    await flushPendingHooks( shutdownDeadlines.hookFlushTimeoutMs );
+    await flushPendingHooks( hookFlushTimeoutMs );
 
     setTimeout( () => {
       const exitCode = hasError ? 1 : 0;

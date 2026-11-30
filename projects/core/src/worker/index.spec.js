@@ -174,6 +174,7 @@ const {
 
 const initTracing = vi.fn().mockResolvedValue( undefined );
 const initCredentials = vi.fn();
+const loadAllVarsMock = vi.fn();
 
 vi.mock( '#logger', () => ( { createChildLogger: () => mockLog } ) );
 vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMock } ) );
@@ -183,6 +184,7 @@ vi.mock( '#bus', () => ( { mainEventBus: mainEventBusMock } ) );
 vi.mock( '#hooks/pending_hooks', () => ( { flushPendingHooks: flushPendingHooksMock } ) );
 vi.mock( '#temporal/client', () => ( { setupClientConfig: setupClientConfigMock } ) );
 vi.mock( './config_provider.js', () => ( {
+  loadAllVars: loadAllVarsMock,
   loadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) )
 } ) );
 vi.mock( './loader/workflows.js', () => ( { loadWorkflows: loadWorkflowsMock } ) );
@@ -330,11 +332,38 @@ describe( 'worker/index', () => {
         .toBeLessThan( createCatalogMock.mock.invocationCallOrder[0] );
     } );
 
+    it( 'validates every env var after building the catalog hash and before initializing credentials', async () => {
+      await bootWorker();
+
+      expect( hashSourceCodeMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( loadAllVarsMock.mock.invocationCallOrder[0] );
+      expect( loadAllVarsMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( initCredentials.mock.invocationCallOrder[0] );
+    } );
+
+    it( 'stops before initializing credentials or connecting when an env var is invalid', async () => {
+      loadAllVarsMock.mockImplementationOnce( () => {
+        throw new Error( 'Invalid value for environment variable OUTPUT_CATALOG_ID' );
+      } );
+
+      await importWorker();
+      await waitForExit();
+
+      expect( initCredentials ).not.toHaveBeenCalled();
+      expect( createConnectionMock ).not.toHaveBeenCalled();
+      expect( mockLog.error ).toHaveBeenCalledWith( 'Worker error', {
+        error: expect.objectContaining( { message: 'Invalid value for environment variable OUTPUT_CATALOG_ID' } )
+      } );
+      expect( process.exit ).toHaveBeenCalledWith( 1 );
+    } );
+
     it( 'creates the worker before publishing the catalog, but runs it only after', async () => {
       await bootWorker();
 
       // A worker that fails to be created never replaces the catalog, and it never polls before its catalog is published.
       expect( createWorkerMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( catalogPublisherInstance.start.mock.invocationCallOrder[0] );
+      expect( setupTelemetryMock.mock.invocationCallOrder[0] )
         .toBeLessThan( catalogPublisherInstance.start.mock.invocationCallOrder[0] );
       expect( catalogPublisherInstance.start.mock.invocationCallOrder[0] )
         .toBeLessThan( workerRunnerInstance.start.mock.invocationCallOrder[0] );
@@ -376,6 +405,7 @@ describe( 'worker/index', () => {
       expect( bundleWorkflowsMock ).toHaveBeenCalledWith( '/fake/workflows/path.js' );
       expect( createCatalogMock ).toHaveBeenCalledOnce();
       expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
+      expect( loadAllVarsMock ).not.toHaveBeenCalled();
       expect( initCredentials ).not.toHaveBeenCalled();
       expect( initTracing ).not.toHaveBeenCalled();
       expect( createConnectionMock ).not.toHaveBeenCalled();
@@ -418,8 +448,8 @@ describe( 'worker/index', () => {
       expect( mockLog.error ).not.toHaveBeenCalled();
       expect( mainEventBusMock.emit ).not.toHaveBeenCalledWith( BusEventType.WORKER_ERROR, expect.anything() );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Shutting down', {
-        workerShutdownForceTimeMs: 20_000,
-        workerShutdownGraceTimeMs: 15_000,
+        shutdownForceTimeMs: 20_000,
+        shutdownGraceTimeMs: 15_000,
         hookFlushTimeoutMs: 5000
       } );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Bye', { exitCode: 0, shutdownDurationMs: expect.any( Number ) } );
