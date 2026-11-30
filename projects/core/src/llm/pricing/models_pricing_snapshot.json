@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "createdAt": "2026-11-20T14:09:45.720Z"
+    "createdAt": "2026-11-30T06:17:41.987Z"
   },
   "amazon-bedrock": {
     "models": {
@@ -223,15 +223,6 @@
         },
         "reasoning": false
       },
-      "apac.anthropic.claude-sonnet-4-20250514-v1:0": {
-        "cost": {
-          "input": 3,
-          "output": 15,
-          "cache_read": 0.3,
-          "cache_write": 3.75
-        },
-        "reasoning": true
-      },
       "au.anthropic.claude-haiku-4-5-20251001-v1:0": {
         "cost": {
           "input": 1.1,
@@ -352,6 +343,36 @@
         },
         "reasoning": false
       },
+      "ca.anthropic.claude-haiku-5-5": {
+        "cost": {
+          "input": 0.11,
+          "output": 0.55,
+          "cache_read": 0.011,
+          "cache_write": 0.1375,
+          "tiers": [
+            {
+              "input": 0.55,
+              "output": 2.75,
+              "cache_read": 0.055,
+              "cache_write": 0.6875,
+              "tier": {
+                "type": "context",
+                "size": 100000
+              }
+            }
+          ]
+        },
+        "reasoning": true
+      },
+      "ca.anthropic.claude-sonnet-5-5": {
+        "cost": {
+          "input": 2.2,
+          "output": 11,
+          "cache_read": 0.11,
+          "cache_write": 2.75
+        },
+        "reasoning": true
+      },
       "deepseek.r1-v1:0": {
         "cost": {
           "input": 1.35,
@@ -408,15 +429,6 @@
           "cache_write": 0.92
         },
         "reasoning": false
-      },
-      "eu.anthropic.claude-fable-5": {
-        "cost": {
-          "input": 11,
-          "output": 55,
-          "cache_read": 1.1,
-          "cache_write": 13.75
-        },
-        "reasoning": true
       },
       "eu.anthropic.claude-haiku-4-5-20251001-v1:0": {
         "cost": {
@@ -499,15 +511,6 @@
           "output": 22,
           "cache_read": 0.22,
           "cache_write": 5.5
-        },
-        "reasoning": true
-      },
-      "eu.anthropic.claude-sonnet-4-20250514-v1:0": {
-        "cost": {
-          "input": 3,
-          "output": 15,
-          "cache_read": 0.3,
-          "cache_write": 3.75
         },
         "reasoning": true
       },
@@ -671,15 +674,6 @@
           "output": 20,
           "cache_read": 0.2,
           "cache_write": 5
-        },
-        "reasoning": true
-      },
-      "global.anthropic.claude-sonnet-4-20250514-v1:0": {
-        "cost": {
-          "input": 3,
-          "output": 15,
-          "cache_read": 0.3,
-          "cache_write": 3.75
         },
         "reasoning": true
       },
@@ -1101,6 +1095,24 @@
         },
         "reasoning": true
       },
+      "in.moonshotai.kimi-k3": {
+        "cost": {
+          "input": 3.3,
+          "output": 16.5,
+          "cache_read": 0.33,
+          "cache_write": 4.125
+        },
+        "reasoning": true
+      },
+      "in.moonshotai.kimi-k3.1": {
+        "cost": {
+          "input": 4.4,
+          "output": 22,
+          "cache_read": 0.22,
+          "cache_write": 5.5
+        },
+        "reasoning": true
+      },
       "in.openai.gpt-5.6-luna": {
         "cost": {
           "input": 0.22,
@@ -1212,15 +1224,6 @@
         },
         "reasoning": true
       },
-      "jp.anthropic.claude-opus-5": {
-        "cost": {
-          "input": 5.5,
-          "output": 27.5,
-          "cache_read": 0.55,
-          "cache_write": 6.875
-        },
-        "reasoning": true
-      },
       "jp.anthropic.claude-opus-5-5": {
         "cost": {
           "input": 4.4,
@@ -1245,15 +1248,6 @@
           "output": 16.5,
           "cache_read": 0.33,
           "cache_write": 4.125
-        },
-        "reasoning": true
-      },
-      "jp.anthropic.claude-sonnet-5": {
-        "cost": {
-          "input": 2.2,
-          "output": 11,
-          "cache_read": 0.22,
-          "cache_write": 2.75
         },
         "reasoning": true
       },
@@ -1836,15 +1830,6 @@
         },
         "reasoning": false
       },
-      "us.amazon.nova-premier-v1:0": {
-        "cost": {
-          "input": 2.5,
-          "output": 12.5,
-          "cache_read": 0.625,
-          "cache_write": 2.5
-        },
-        "reasoning": false
-      },
       "us.amazon.nova-pro-v1:0": {
         "cost": {
           "input": 0.8,
@@ -1971,15 +1956,6 @@
           "output": 22,
           "cache_read": 0.22,
           "cache_write": 5.5
-        },
-        "reasoning": true
-      },
-      "us.anthropic.claude-sonnet-4-20250514-v1:0": {
-        "cost": {
-          "input": 3,
-          "output": 15,
-          "cache_read": 0.3,
-          "cache_write": 3.75
         },
         "reasoning": true
       },
@@ -2395,6 +2371,13 @@
         },
         "reasoning": true
       },
+      "writer.palmyra-vision-7b": {
+        "cost": {
+          "input": 0.15,
+          "output": 0.6
+        },
+        "reasoning": false
+      },
       "writer.palmyra-x4-v1:0": {
         "cost": {
           "input": 2.5,
@@ -2685,15 +2668,6 @@
         },
         "reasoning": true
       },
-      "claude-mythos-5": {
-        "cost": {
-          "input": 10,
-          "output": 50,
-          "cache_read": 1,
-          "cache_write": 12.5
-        },
-        "reasoning": true
-      },
       "claude-opus-4-5": {
         "cost": {
           "input": 5,
@@ -2827,14 +2801,6 @@
         },
         "reasoning": false
       },
-      "codex-mini": {
-        "cost": {
-          "input": 1.5,
-          "output": 6,
-          "cache_read": 0.375
-        },
-        "reasoning": true
-      },
       "cohere-command-a": {
         "cost": {
           "input": 2.5,
@@ -2898,6 +2864,62 @@
           "input": 0.3,
           "output": 1.2,
           "cache_read": 0.006
+        },
+        "reasoning": true
+      },
+      "fw-deepseek-v4.1-flash": {
+        "cost": {
+          "input": 0.375,
+          "output": 1.5,
+          "cache_read": 0.008
+        },
+        "reasoning": true
+      },
+      "fw-glm-5.3": {
+        "cost": {
+          "input": 1.75,
+          "output": 5.5,
+          "cache_read": 0.325
+        },
+        "reasoning": true
+      },
+      "fw-glm-5.3-flash": {
+        "cost": {
+          "input": 0.188,
+          "output": 0.625,
+          "cache_read": 0.038
+        },
+        "reasoning": true
+      },
+      "fw-kimi-k3": {
+        "cost": {
+          "input": 3,
+          "output": 15,
+          "cache_read": 0.3
+        },
+        "reasoning": true
+      },
+      "fw-kimi-k3.1-pro": {
+        "cost": {
+          "input": 2.5,
+          "output": 12.5,
+          "cache_read": 0.25
+        },
+        "reasoning": true
+      },
+      "fw-nemotron-3-ultra-nvfp4": {
+        "cost": {
+          "input": 0.66,
+          "output": 2.64,
+          "cache_read": 0.13
+        },
+        "reasoning": true
+      },
+      "fw-nemotron-lightning-3.5-30b-a3b": {
+        "cost": {
+          "input": 0.06,
+          "output": 0.22,
+          "cache_read": 0.01
         },
         "reasoning": true
       },
@@ -3442,6 +3464,13 @@
         },
         "reasoning": false
       },
+      "gpt-oss-120b": {
+        "cost": {
+          "input": 0.15,
+          "output": 0.6
+        },
+        "reasoning": true
+      },
       "grok-4-1-fast-non-reasoning": {
         "cost": {
           "input": 0.2,
@@ -3460,15 +3489,15 @@
       },
       "grok-4-20-non-reasoning": {
         "cost": {
-          "input": 2,
-          "output": 6
+          "input": 1.25,
+          "output": 2.5
         },
         "reasoning": false
       },
       "grok-4-20-reasoning": {
         "cost": {
-          "input": 2,
-          "output": 6
+          "input": 1.25,
+          "output": 2.5
         },
         "reasoning": true
       },
@@ -3523,7 +3552,8 @@
       "kimi-k2.5": {
         "cost": {
           "input": 0.6,
-          "output": 3
+          "output": 3,
+          "cache_read": 0.1
         },
         "reasoning": true
       },
@@ -3540,6 +3570,14 @@
           "input": 0.95,
           "output": 4,
           "cache_read": 0.19
+        },
+        "reasoning": true
+      },
+      "kimi-k3.1-pro": {
+        "cost": {
+          "input": 2.3,
+          "output": 11.5,
+          "cache_read": 0.23
         },
         "reasoning": true
       },
@@ -3592,38 +3630,6 @@
         },
         "reasoning": false
       },
-      "o1": {
-        "cost": {
-          "input": 15,
-          "output": 60,
-          "cache_read": 7.5
-        },
-        "reasoning": true
-      },
-      "o3": {
-        "cost": {
-          "input": 2,
-          "output": 8,
-          "cache_read": 0.5
-        },
-        "reasoning": true
-      },
-      "o3-mini": {
-        "cost": {
-          "input": 1.1,
-          "output": 4.4,
-          "cache_read": 0.55
-        },
-        "reasoning": true
-      },
-      "o4-mini": {
-        "cost": {
-          "input": 1.1,
-          "output": 4.4,
-          "cache_read": 0.275
-        },
-        "reasoning": true
-      },
       "phi-4": {
         "cost": {
           "input": 0.125,
@@ -3654,13 +3660,6 @@
         "reasoning": false
       },
       "phi-4-reasoning": {
-        "cost": {
-          "input": 0.125,
-          "output": 0.5
-        },
-        "reasoning": true
-      },
-      "phi-4-reasoning-plus": {
         "cost": {
           "input": 0.125,
           "output": 0.5
@@ -3873,19 +3872,11 @@
         },
         "reasoning": false
       },
-      "deepseek-ai/deepseek-v3.1-maas": {
+      "deepseek-ai/deepseek-v4.1-flash-1017-maas": {
         "cost": {
-          "input": 0.6,
-          "output": 1.7,
-          "cache_read": 0.06
-        },
-        "reasoning": true
-      },
-      "deepseek-ai/deepseek-v3.2-maas": {
-        "cost": {
-          "input": 0.56,
-          "output": 1.68,
-          "cache_read": 0.056
+          "input": 0.3,
+          "output": 1.2,
+          "cache_read": 0.006
         },
         "reasoning": true
       },
@@ -4145,13 +4136,6 @@
         },
         "reasoning": true
       },
-      "meta/llama-3.3-70b-instruct-maas": {
-        "cost": {
-          "input": 0.72,
-          "output": 0.72
-        },
-        "reasoning": false
-      },
       "meta/llama-4-maverick-17b-128e-instruct-maas": {
         "cost": {
           "input": 0.35,
@@ -4180,35 +4164,12 @@
         },
         "reasoning": false
       },
-      "moonshotai/kimi-k2-thinking-maas": {
-        "cost": {
-          "input": 0.6,
-          "output": 2.5,
-          "cache_read": 0.06
-        },
-        "reasoning": true
-      },
       "openai/gpt-oss-120b-maas": {
         "cost": {
           "input": 0.09,
           "output": 0.36
         },
         "reasoning": true
-      },
-      "openai/gpt-oss-20b-maas": {
-        "cost": {
-          "input": 0.07,
-          "output": 0.25,
-          "cache_read": 0.007
-        },
-        "reasoning": true
-      },
-      "qwen/qwen3-235b-a22b-instruct-2507-maas": {
-        "cost": {
-          "input": 0.22,
-          "output": 0.88
-        },
-        "reasoning": false
       },
       "xai/grok-4.1-fast-non-reasoning": {
         "cost": {
@@ -4330,22 +4291,6 @@
         },
         "reasoning": true
       },
-      "zai-org/glm-4.7-maas": {
-        "cost": {
-          "input": 0.6,
-          "output": 2.2,
-          "cache_read": 0.06
-        },
-        "reasoning": true
-      },
-      "zai-org/glm-5-maas": {
-        "cost": {
-          "input": 1,
-          "output": 3.2,
-          "cache_read": 0.1
-        },
-        "reasoning": true
-      },
       "zai-org/glm-5.2-maas": {
         "cost": {
           "input": 1.4,
@@ -4366,28 +4311,6 @@
         },
         "reasoning": false
       },
-      "gpt-3.5-turbo": {
-        "cost": {
-          "input": 0.5,
-          "output": 1.5,
-          "cache_read": 0
-        },
-        "reasoning": false
-      },
-      "gpt-4": {
-        "cost": {
-          "input": 30,
-          "output": 60
-        },
-        "reasoning": false
-      },
-      "gpt-4-turbo": {
-        "cost": {
-          "input": 10,
-          "output": 30
-        },
-        "reasoning": false
-      },
       "gpt-4.1": {
         "cost": {
           "input": 2,
@@ -4404,26 +4327,11 @@
         },
         "reasoning": false
       },
-      "gpt-4.1-nano": {
-        "cost": {
-          "input": 0.1,
-          "output": 0.4,
-          "cache_read": 0.025
-        },
-        "reasoning": false
-      },
       "gpt-4o": {
         "cost": {
           "input": 2.5,
           "output": 10,
           "cache_read": 1.25
-        },
-        "reasoning": false
-      },
-      "gpt-4o-2024-05-13": {
-        "cost": {
-          "input": 5,
-          "output": 15
         },
         "reasoning": false
       },
@@ -4506,14 +4414,6 @@
         "reasoning": true
       },
       "gpt-5.3-codex": {
-        "cost": {
-          "input": 1.75,
-          "output": 14,
-          "cache_read": 0.175
-        },
-        "reasoning": true
-      },
-      "gpt-5.3-codex-spark": {
         "cost": {
           "input": 1.75,
           "output": 14,
@@ -4762,6 +4662,30 @@
         },
         "reasoning": true
       },
+      "gpt-6-astra-healthcare": {
+        "cost": {
+          "input": 10,
+          "output": 50,
+          "cache_read": 1,
+          "tiers": [
+            {
+              "input": 20,
+              "output": 75,
+              "cache_read": 2,
+              "tier": {
+                "type": "context",
+                "size": 272000
+              }
+            }
+          ],
+          "context_over_200k": {
+            "input": 20,
+            "output": 75,
+            "cache_read": 2
+          }
+        },
+        "reasoning": true
+      },
       "gpt-6-luna": {
         "cost": {
           "input": 0.1,
@@ -4843,6 +4767,30 @@
         },
         "reasoning": true
       },
+      "gpt-6.1-sol-healthcare": {
+        "cost": {
+          "input": 2,
+          "output": 10,
+          "cache_read": 0.1,
+          "tiers": [
+            {
+              "input": 4,
+              "output": 15,
+              "cache_read": 0.2,
+              "tier": {
+                "type": "context",
+                "size": 272000
+              }
+            }
+          ],
+          "context_over_200k": {
+            "input": 4,
+            "output": 15,
+            "cache_read": 0.2
+          }
+        },
+        "reasoning": true
+      },
       "gpt-6.1-terra": {
         "cost": {
           "input": 1,
@@ -4897,7 +4845,61 @@
         },
         "reasoning": true
       },
+      "gpt-6.2-astra-healthcare": {
+        "cost": {
+          "input": 8,
+          "output": 40,
+          "cache_read": 0.4,
+          "cache_write": 10,
+          "tiers": [
+            {
+              "input": 16,
+              "output": 60,
+              "cache_read": 0.8,
+              "cache_write": 20,
+              "tier": {
+                "type": "context",
+                "size": 272000
+              }
+            }
+          ],
+          "context_over_200k": {
+            "input": 16,
+            "output": 60,
+            "cache_read": 0.8,
+            "cache_write": 20
+          }
+        },
+        "reasoning": true
+      },
       "gpt-6.2-sol": {
+        "cost": {
+          "input": 2,
+          "output": 10,
+          "cache_read": 0.1,
+          "cache_write": 2.5,
+          "tiers": [
+            {
+              "input": 4,
+              "output": 15,
+              "cache_read": 0.2,
+              "cache_write": 5,
+              "tier": {
+                "type": "context",
+                "size": 272000
+              }
+            }
+          ],
+          "context_over_200k": {
+            "input": 4,
+            "output": 15,
+            "cache_read": 0.2,
+            "cache_write": 5
+          }
+        },
+        "reasoning": true
+      },
+      "gpt-6.2-sol-healthcare": {
         "cost": {
           "input": 2,
           "output": 10,
@@ -4968,31 +4970,6 @@
         },
         "reasoning": false
       },
-      "gpt-realtime-2.1": {
-        "cost": {
-          "input": 4,
-          "output": 24,
-          "cache_read": 0.4,
-          "input_audio": 32,
-          "output_audio": 64
-        },
-        "reasoning": true
-      },
-      "o1": {
-        "cost": {
-          "input": 15,
-          "output": 60,
-          "cache_read": 7.5
-        },
-        "reasoning": true
-      },
-      "o1-pro": {
-        "cost": {
-          "input": 150,
-          "output": 600
-        },
-        "reasoning": true
-      },
       "o3": {
         "cost": {
           "input": 2,
@@ -5001,26 +4978,10 @@
         },
         "reasoning": true
       },
-      "o3-mini": {
-        "cost": {
-          "input": 1.1,
-          "output": 4.4,
-          "cache_read": 0.55
-        },
-        "reasoning": true
-      },
       "o3-pro": {
         "cost": {
           "input": 20,
           "output": 80
-        },
-        "reasoning": true
-      },
-      "o4-mini": {
-        "cost": {
-          "input": 1.1,
-          "output": 4.4,
-          "cache_read": 0.275
         },
         "reasoning": true
       },
