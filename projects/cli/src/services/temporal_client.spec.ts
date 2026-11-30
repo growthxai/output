@@ -56,18 +56,31 @@ describe( 'temporal client', () => {
       expect( buildConnectionConfig() ).toMatchObject( { address: `localhost:${config.ports.temporal}`, namespace: 'default' } );
     } );
 
-    it( 'treats an empty environment API key as unset for local Temporal', () => {
+    it( 'treats empty TEMPORAL_* environment values as unset for local Temporal', () => {
       process.env.TEMPORAL_API_KEY = '';
-      expect( buildConnectionConfig().connectionOptions ).toMatchObject( { apiKey: undefined, tls: undefined } );
+      process.env.TEMPORAL_ADDRESS = '';
+      process.env.TEMPORAL_NAMESPACE = '';
+
+      expect( buildConnectionConfig() ).toMatchObject( {
+        address: `localhost:${config.ports.temporal}`,
+        namespace: 'default',
+        connectionOptions: { apiKey: undefined, tls: undefined }
+      } );
     } );
 
-    it( 'keeps the profile key and explicit TLS config when the environment key is empty', () => {
+    it( 'keeps the profile settings when TEMPORAL_* environment values are empty', () => {
       process.env.TEMPORAL_API_KEY = '';
+      process.env.TEMPORAL_ADDRESS = '';
+      process.env.TEMPORAL_NAMESPACE = '';
       useConfigFile( `${profileFile}\n[profile.prod.tls]\nserver_name = "prod.example"\n` );
 
-      expect( buildConnectionConfig( { profile: 'prod' } ).connectionOptions ).toMatchObject( {
-        apiKey: 'secret',
-        tls: { serverNameOverride: 'prod.example' }
+      expect( buildConnectionConfig( { profile: 'prod' } ) ).toMatchObject( {
+        address: 'prod.example:7233',
+        namespace: 'prod-ns',
+        connectionOptions: {
+          apiKey: 'secret',
+          tls: { serverNameOverride: 'prod.example' }
+        }
       } );
     } );
 

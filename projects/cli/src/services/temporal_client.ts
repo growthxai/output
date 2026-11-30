@@ -8,6 +8,15 @@ const CONNECT_TIMEOUT = '5s';
 const CALL_TIMEOUT_MS = 30_000;
 const GRPC_DEADLINE_EXCEEDED = 4;
 
+/**
+ * Env for `@temporalio/envconfig` with empty `TEMPORAL_*` values removed so they do not override the profile.
+ */
+const buildEnvWithoutEmptyTemporalVars = (): Record<string, string> => Object.fromEntries(
+  Object.entries( process.env ).filter( ( [ key, value ] ) =>
+    value !== undefined && !( key.startsWith( 'TEMPORAL_' ) && value === '' )
+  )
+);
+
 export interface TemporalConnectionConfig {
   address: string;
   namespace: string;
@@ -29,17 +38,16 @@ export interface TemporalClientHandle {
 /**
  * Resolves where to connect. Precedence, highest first: flags, TEMPORAL_* env vars, the temporal.toml profile,
  * then the dev stack's Temporal port on localhost (OUTPUT_TEMPORAL_HOST_PORT, 7233 by default) and the default namespace.
- * An empty `TEMPORAL_API_KEY` is treated as unset so it does not override the profile or enable TLS.
+ * Empty `TEMPORAL_*` values are treated as unset so they do not override the profile or enable TLS.
  * The profile and env layers are read by `@temporalio/envconfig`; an explicit `--profile` that does not exist throws.
  *
  * @param flags - Shared Temporal flags
  * @returns The effective address and namespace, and the options to open the connection with
  */
 export function buildConnectionConfig( flags: TemporalFlags = {} ): TemporalConnectionConfig {
-  const { TEMPORAL_API_KEY, ...envWithoutApiKey } = process.env;
   const profile = loadClientConfigProfile( {
     ...( flags.profile ? { profile: flags.profile } : {} ),
-    overrideEnvVars: TEMPORAL_API_KEY === '' ? envWithoutApiKey as Record<string, string> : undefined
+    overrideEnvVars: buildEnvWithoutEmptyTemporalVars()
   } );
   const { connectionOptions, namespace } = toClientOptions( {
     ...profile,
