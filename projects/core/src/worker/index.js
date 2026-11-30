@@ -62,6 +62,11 @@ const execute = async () => {
   log.info( 'Binding globals...' );
   run( bindGlobalFunctions );
 
+  if ( !buildOnly ) {
+    log.info( 'Validating environment variables...' );
+    run( loadAllVars );
+  }
+
   log.info( 'Loading hooks...', { callerDir } );
   await run( () => loadHooks( callerDir ) );
 
@@ -83,9 +88,6 @@ const execute = async () => {
   if ( buildOnly ) {
     return;
   }
-
-  log.info( 'Validating environment variables...' );
-  run( loadAllVars );
 
   log.info( 'Initializing credentials...' );
   run( initCredentials );

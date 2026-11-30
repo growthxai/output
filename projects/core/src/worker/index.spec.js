@@ -332,16 +332,16 @@ describe( 'worker/index', () => {
         .toBeLessThan( createCatalogMock.mock.invocationCallOrder[0] );
     } );
 
-    it( 'validates every env var after building the catalog hash and before initializing credentials', async () => {
+    it( 'validates every env var after binding the globals and before loading the hooks', async () => {
       await bootWorker();
 
-      expect( hashSourceCodeMock.mock.invocationCallOrder[0] )
+      expect( bindGlobalFunctionsMock.mock.invocationCallOrder[0] )
         .toBeLessThan( loadAllVarsMock.mock.invocationCallOrder[0] );
       expect( loadAllVarsMock.mock.invocationCallOrder[0] )
-        .toBeLessThan( initCredentials.mock.invocationCallOrder[0] );
+        .toBeLessThan( loadHooksMock.mock.invocationCallOrder[0] );
     } );
 
-    it( 'stops before initializing credentials or connecting when an env var is invalid', async () => {
+    it( 'stops before loading the project or connecting when an env var is invalid', async () => {
       loadAllVarsMock.mockImplementationOnce( () => {
         throw new Error( 'Invalid value for environment variable OUTPUT_CATALOG_ID' );
       } );
@@ -349,6 +349,8 @@ describe( 'worker/index', () => {
       await importWorker();
       await waitForExit();
 
+      expect( loadHooksMock ).not.toHaveBeenCalled();
+      expect( bundleWorkflowsMock ).not.toHaveBeenCalled();
       expect( initCredentials ).not.toHaveBeenCalled();
       expect( createConnectionMock ).not.toHaveBeenCalled();
       expect( mockLog.error ).toHaveBeenCalledWith( 'Worker error', {

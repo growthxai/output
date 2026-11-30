@@ -65,55 +65,46 @@ const envVarMapping = {
 
 const loadedVarsCache = new Map();
 
+// Load an env var using the config name, either returns { value } when loaded properly, or { error: String } when it fails.
+const loadVar = name => {
+  if ( !envVarMapping[name] ) {
+    throw new ValidationError( `Invalid config "${name}"` );
+  }
+  if ( loadedVarsCache.has( name ) ) {
+    return { value: loadedVarsCache.get( name ) };
+  }
+  const [ envVarName, schema ] = envVarMapping[name];
+  const { data: value, error } = schema.safeParse( process.env[envVarName] );
+
+  if ( error ) {
+    return { error: `Invalid value for environment variable ${envVarName}: ${z.prettifyError( error )}` };
+  }
+
+  loadedVarsCache.set( name, value );
+  return { value };
+};
+
 /**
  * Validates and caches the given configs on first read, later reads return the cached values.
  * @param {...string} names - config names from the env var mapping
  * @returns {object} the config values, keyed by config name
  */
-export const loadVars = ( ...names ) => {
-  const result = {};
-  for ( const name of names ) {
-    if ( loadedVarsCache.has( name ) ) {
-      result[name] = loadedVarsCache.get( name );
-      continue;
-    }
-
-    const entry = envVarMapping[name];
-    if ( !entry ) {
-      throw new ValidationError( `Invalid config "${name}"` );
-    }
-
-    const [ envVarName, schema ] = entry;
-    const { data: value, error } = schema.safeParse( process.env[envVarName] );
-    if ( error ) {
-      throw new ValidationError( `Invalid value for environment variable ${envVarName}: ${z.prettifyError( error )}` );
-    }
-    loadedVarsCache.set( name, value );
-    result[name] = value;
+export const loadVars = ( ...names ) => names.reduce( ( result, name ) => {
+  const { error, value } = loadVar( name );
+  if ( error ) {
+    throw new ValidationError( error );
   }
-  return result;
-};
+  return Object.assign( result, { [name]: value } );
+}, {} );
 
 /**
  * Validates and caches every config at once, reporting every invalid env var in one error.
  * @returns {object} every config value, keyed by config name
  */
 export const loadAllVars = () => {
-  const errors = [];
-  for ( const [ name, [ envVarName, schema ] ] of Object.entries( envVarMapping ) ) {
-    if ( !loadedVarsCache.has( name ) ) {
-      const { data: value, error } = schema.safeParse( process.env[envVarName] );
-      if ( error ) {
-        errors.push( `Invalid value for environment variable ${envVarName}: ${z.prettifyError( error )}` );
-      } else {
-        loadedVarsCache.set( name, value );
-      }
-    }
-  }
-
+  const errors = Object.keys( envVarMapping ).map( name => loadVar( name ).error ).filter( Boolean );
   if ( errors.length > 0 ) {
     throw new ValidationError( errors.join( '\n' ) );
   }
-
   return Object.fromEntries( loadedVarsCache );
 };
