@@ -28,6 +28,11 @@ export class WorkerRunner {
     return this.#running;
   }
 
+  /** Returns whether the worker was ever started, a worker that never started keeps holding its Temporal connection */
+  get hasStarted() {
+    return this.#execution !== null;
+  }
+
   /**
    * Starts polling the task queue. Aborting the signal drains the worker.
    * @returns {Promise<void>} resolves when the worker has fully stopped, rejects when it fails

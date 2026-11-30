@@ -1,53 +1,53 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-// Stub the activity interceptor so the real interceptors/index.js imports cleanly.
-vi.mock( './interceptors/activity.js', () => ( { ActivityExecutionInterceptor: class {} } ) );
+const { bundleWorkflowCodeMock, flushLogsMock, runtimeLogger } = vi.hoisted( () => ( {
+  bundleWorkflowCodeMock: vi.fn(),
+  flushLogsMock: vi.fn(),
+  runtimeLogger: { log: () => {} }
+} ) );
 
 vi.mock( '@temporalio/worker', () => ( {
-  bundleWorkflowCode: vi.fn().mockResolvedValue( { code: '', sourceMap: '' } )
+  bundleWorkflowCode: bundleWorkflowCodeMock,
+  Runtime: { instance: () => ( { logger: runtimeLogger, flushLogs: flushLogsMock } ) }
 } ) );
-
-vi.mock( './loader/workflows.js', () => ( {
-  loadWorkflows: vi.fn().mockResolvedValue( { workflows: [], entrypoint: '/fake/workflows/entrypoint.js' } )
-} ) );
-
-vi.mock( './loader/activities.js', () => ( {
-  loadActivities: vi.fn().mockResolvedValue( { activities: {} } )
-} ) );
-
 vi.mock( './bundler_options.js', () => ( { webpackConfigHook: vi.fn() } ) );
 
-import { bundleWorkflowCode } from '@temporalio/worker';
-import { loadWorkflows } from './loader/workflows.js';
-import { loadActivities } from './loader/activities.js';
 import { webpackConfigHook } from './bundler_options.js';
-import { initInterceptors } from './interceptors/index.js';
-import { workflowInterceptorModules } from './interceptors/modules.js';
 import { bundleWorkflows } from './bundle.js';
 
-describe( 'output-worker --check parity', () => {
+const workflowInterceptorPath = join( dirname( fileURLToPath( import.meta.url ) ), 'interceptors/workflow.js' );
+
+describe( 'worker/bundle', () => {
   beforeEach( () => {
     vi.clearAllMocks();
-    loadWorkflows.mockResolvedValue( { workflows: [], entrypoint: '/fake/workflows/entrypoint.js' } );
-    loadActivities.mockResolvedValue( { activities: {} } );
-    bundleWorkflowCode.mockResolvedValue( { code: '', sourceMap: '' } );
+    bundleWorkflowCodeMock.mockResolvedValue( { code: 'bundle-code' } );
   } );
 
-  it( 'worker registers the shared workflow interceptor modules', () => {
-    const { workflowModules } = initInterceptors( { activities: {}, workflows: [], connection: {} } );
-    // The check (bundleWorkflows) and the worker must register the very same modules.
-    expect( workflowModules ).toBe( workflowInterceptorModules );
-  } );
+  it( 'bundles the workflows with the workflow interceptor, webpack hook and Temporal runtime logger', async () => {
+    await bundleWorkflows( '/fake/workflows/entrypoint.js' );
 
-  it( 'check bundles with the same inputs Worker.create derives', async () => {
-    await bundleWorkflows( '/project' );
-
-    expect( loadWorkflows ).toHaveBeenCalledWith( '/project' );
-    expect( loadActivities ).toHaveBeenCalledWith( '/project', [] );
-    expect( bundleWorkflowCode ).toHaveBeenCalledWith( {
+    expect( bundleWorkflowCodeMock ).toHaveBeenCalledWith( {
       workflowsPath: '/fake/workflows/entrypoint.js',
-      workflowInterceptorModules,
-      webpackConfigHook
+      workflowInterceptorModules: [ workflowInterceptorPath ],
+      webpackConfigHook,
+      logger: runtimeLogger
     } );
+  } );
+
+  it( 'returns the bundle and flushes the buffered Temporal logs after bundling', async () => {
+    await expect( bundleWorkflows( '/fake/workflows/entrypoint.js' ) ).resolves.toEqual( { code: 'bundle-code' } );
+
+    expect( flushLogsMock ).toHaveBeenCalledOnce();
+    expect( bundleWorkflowCodeMock.mock.invocationCallOrder[0] ).toBeLessThan( flushLogsMock.mock.invocationCallOrder[0] );
+  } );
+
+  it( 'rejects and still flushes the buffered Temporal logs when the bundler fails', async () => {
+    bundleWorkflowCodeMock.mockRejectedValue( new Error( 'node:fs is not allowed' ) );
+
+    await expect( bundleWorkflows( '/fake/workflows/entrypoint.js' ) ).rejects.toThrow( 'node:fs is not allowed' );
+
+    expect( flushLogsMock ).toHaveBeenCalledOnce();
   } );
 } );

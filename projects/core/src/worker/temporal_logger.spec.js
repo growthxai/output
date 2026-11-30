@@ -15,10 +15,8 @@ const {
   runtimeInstallMock: vi.fn()
 } ) );
 
-vi.mock( './configs.js', () => ( {
-  get temporalLogLevel() {
-    return configsMock.temporalLogLevel;
-  }
+vi.mock( './config_provider.js', () => ( {
+  loadVars: () => ( { temporalLogLevel: configsMock.temporalLogLevel } )
 } ) );
 // The real error class, so the demotion is checked against what Temporal actually throws
 vi.mock( '@temporalio/worker', async importOriginal => ( {

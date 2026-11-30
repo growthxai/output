@@ -3,14 +3,16 @@ import { BusEventType } from '#consts';
 
 const {
   bindGlobalFunctionsMock,
-  buildWorkerOptionsMock,
+  bundleWorkflowsMock,
   catalogPublisherInstance,
   configValues,
   connectionMonitorInstance,
   createCatalogMock,
+  createConnectionMock,
+  createWorkerMock,
+  flushLogsMock,
   flushPendingHooksMock,
   hashSourceCodeMock,
-  initInterceptorsMock,
   interruption,
   llmPricingRetrieverInstance,
   loadActivitiesMock,
@@ -29,7 +31,8 @@ const {
   setupTelemetryMock,
   setupTemporalLoggerMock,
   shutdownServicesMock,
-  workerRunnerInstance
+  workerRunnerInstance,
+  workflowBundle
 } = vi.hoisted( () => {
   const createDeferred = () => {
     const state = {};
@@ -48,15 +51,10 @@ const {
   resetPromises();
 
   const configValues = {
-    address: 'localhost:7233',
-    apiKey: undefined,
-    namespace: 'default',
-    taskQueue: 'test-queue',
-    catalogId: 'test-catalog',
-    grpcProxy: undefined,
+    temporalNamespace: 'test-namespace',
     hookFlushTimeoutMs: 5000,
-    shutdownForceTimeMs: 20_000,
-    shutdownGraceTimeMs: 15_000
+    workerShutdownForceTimeMs: 20_000,
+    workerShutdownGraceTimeMs: 15_000
   };
 
   /**
@@ -139,14 +137,16 @@ const {
 
   return {
     bindGlobalFunctionsMock: vi.fn(),
-    buildWorkerOptionsMock: vi.fn().mockReturnValue( { maxConcurrentActivityTaskExecutions: 40 } ),
+    bundleWorkflowsMock: vi.fn(),
     catalogPublisherInstance,
     configValues,
     connectionMonitorInstance,
     createCatalogMock: vi.fn().mockReturnValue( { workflowNames: [ 'demo' ] } ),
+    createConnectionMock: vi.fn(),
+    createWorkerMock: vi.fn(),
+    flushLogsMock: vi.fn(),
     flushPendingHooksMock: vi.fn().mockResolvedValue( undefined ),
     hashSourceCodeMock: vi.fn().mockResolvedValue( 'catalog-hash' ),
-    initInterceptorsMock: vi.fn().mockReturnValue( [] ),
     interruption,
     llmPricingRetrieverInstance,
     loadActivitiesMock: vi.fn().mockResolvedValue( { activities: {} } ),
@@ -167,7 +167,8 @@ const {
     setupTelemetryMock: vi.fn(),
     setupTemporalLoggerMock: vi.fn(),
     shutdownServicesMock: vi.fn().mockResolvedValue( undefined ),
-    workerRunnerInstance
+    workerRunnerInstance,
+    workflowBundle: { code: 'bundle-code' }
   };
 } );
 
@@ -181,15 +182,18 @@ vi.mock( '#credentials/init', () => ( { init: initCredentials } ) );
 vi.mock( '#bus', () => ( { mainEventBus: mainEventBusMock } ) );
 vi.mock( '#hooks/pending_hooks', () => ( { flushPendingHooks: flushPendingHooksMock } ) );
 vi.mock( '#temporal/client', () => ( { setupClientConfig: setupClientConfigMock } ) );
-vi.mock( './configs.js', () => configValues );
+vi.mock( './config_provider.js', () => ( {
+  loadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) )
+} ) );
 vi.mock( './loader/workflows.js', () => ( { loadWorkflows: loadWorkflowsMock } ) );
 vi.mock( './loader/activities.js', () => ( { loadActivities: loadActivitiesMock } ) );
 vi.mock( './loader/hooks.js', () => ( { loadHooks: loadHooksMock } ) );
 vi.mock( './loader/tools.js', () => ( { hashSourceCode: hashSourceCodeMock } ) );
 vi.mock( './sinks.js', () => ( { sinks: {} } ) );
 vi.mock( './catalog_workflow/index.js', () => ( { createCatalog: createCatalogMock } ) );
-vi.mock( './bundler_options.js', () => ( { webpackConfigHook: vi.fn() } ) );
-vi.mock( './interceptors/index.js', () => ( { initInterceptors: initInterceptorsMock } ) );
+vi.mock( './bundle.js', () => ( { bundleWorkflows: bundleWorkflowsMock } ) );
+vi.mock( './create_connection.js', () => ( { createConnection: createConnectionMock } ) );
+vi.mock( './worker_initializer.js', () => ( { createWorker: createWorkerMock } ) );
 vi.mock( './telemetry.js', () => ( { setupTelemetry: setupTelemetryMock, logIsolateSizing: logIsolateSizingMock } ) );
 vi.mock( './global_functions.js', () => ( { bindGlobalFunctions: bindGlobalFunctionsMock } ) );
 vi.mock( './temporal_logger.js', () => ( { setupTemporalLogger: setupTemporalLoggerMock } ) );
@@ -224,11 +228,7 @@ vi.mock( '../llm/pricing/job.js', () => ( {
   } )
 } ) );
 vi.mock( './shutdown.js', () => ( { shutdownServices: shutdownServicesMock } ) );
-vi.mock( './worker_options.js', () => ( { buildWorkerOptions: buildWorkerOptionsMock } ) );
-vi.mock( '@temporalio/worker', () => ( {
-  NativeConnection: { connect: vi.fn().mockResolvedValue( mockConnection ) },
-  Worker: { create: vi.fn().mockResolvedValue( mockWorker ) }
-} ) );
+vi.mock( '@temporalio/worker', () => ( { Runtime: { instance: () => ( { flushLogs: flushLogsMock } ) } } ) );
 
 const importWorker = async () => {
   vi.resetModules();
@@ -252,8 +252,9 @@ describe( 'worker/index', () => {
   beforeEach( () => {
     vi.clearAllMocks();
     resetPromises();
-    configValues.apiKey = undefined;
-    configValues.grpcProxy = undefined;
+    bundleWorkflowsMock.mockResolvedValue( workflowBundle );
+    createConnectionMock.mockResolvedValue( mockConnection );
+    createWorkerMock.mockResolvedValue( mockWorker );
     workerRunnerInstance.running = false;
     workerRunnerInstance.options = null;
     connectionMonitorInstance.running = false;
@@ -275,7 +276,6 @@ describe( 'worker/index', () => {
 
   describe( 'startup', () => {
     it( 'wires every lifecycle component with the shared abort signal', async () => {
-      const { NativeConnection, Worker } = await import( '@temporalio/worker' );
       const { TemporalConnectionMonitor } = await import( './connection_monitor.js' );
       const { CatalogPublisher } = await import( './catalog_workflow/catalog_publisher.js' );
       const { LLMPricingRetriever } = await import( '../llm/pricing/job.js' );
@@ -290,23 +290,18 @@ describe( 'worker/index', () => {
       expect( loadHooksMock ).toHaveBeenCalledWith( '/test/caller/dir' );
       expect( loadWorkflowsMock ).toHaveBeenCalledWith( '/test/caller/dir' );
       expect( loadActivitiesMock ).toHaveBeenCalledWith( '/test/caller/dir', [] );
+      expect( bundleWorkflowsMock ).toHaveBeenCalledWith( '/fake/workflows/path.js' );
       expect( initCredentials ).toHaveBeenCalledOnce();
       expect( initTracing ).toHaveBeenCalledOnce();
       expect( createCatalogMock ).toHaveBeenCalledWith( { workflows: [], activities: {} } );
       expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
-      expect( NativeConnection.connect ).toHaveBeenCalledWith( {
-        address: configValues.address,
-        tls: false,
-        apiKey: undefined,
-        proxy: undefined
-      } );
+      expect( createConnectionMock ).toHaveBeenCalledOnce();
       expect( setupClientConfigMock ).toHaveBeenCalledWith( {
         connection: mockConnection,
-        namespace: configValues.namespace
+        namespace: configValues.temporalNamespace
       } );
       expect( CatalogPublisher ).toHaveBeenCalledWith( {
         connection: mockConnection,
-        namespace: configValues.namespace,
         catalog: { workflowNames: [ 'demo' ] },
         catalogHash: 'catalog-hash',
         signal
@@ -315,64 +310,47 @@ describe( 'worker/index', () => {
       expect( TemporalConnectionMonitor ).toHaveBeenCalledWith( { connection: mockConnection, signal } );
       expect( LLMPricingRetriever ).toHaveBeenCalledWith( { signal } );
       expect( llmPricingRetrieverInstance.start ).toHaveBeenCalledOnce();
-      expect( Worker.create ).toHaveBeenCalledWith( expect.objectContaining( {
+      expect( createWorkerMock ).toHaveBeenCalledWith( {
         connection: mockConnection,
-        namespace: configValues.namespace,
-        taskQueue: configValues.taskQueue,
-        workflowsPath: '/fake/workflows/path.js',
+        workflowBundle,
         activities: {},
-        maxConcurrentActivityTaskExecutions: 40
-      } ) );
-      expect( buildWorkerOptionsMock ).toHaveBeenCalledOnce();
-      expect( initInterceptorsMock ).toHaveBeenCalledWith( { activities: {}, workflows: [] } );
+        sinks: {},
+        workflows: []
+      } );
       expect( logIsolateSizingMock ).toHaveBeenCalledWith( { worker: mockWorker } );
       expect( setupTelemetryMock ).toHaveBeenCalledWith( { worker: mockWorker } );
       expect( WorkerRunner ).toHaveBeenCalledWith( { worker: mockWorker, signal } );
     } );
 
-    it( 'publishes the catalog before creating the worker', async () => {
-      const { Worker } = await import( '@temporalio/worker' );
-
+    it( 'bundles the workflows after loading the activities and before creating the catalog', async () => {
       await bootWorker();
 
-      // The worker never exists unless its catalog matches its own source code.
-      expect( catalogPublisherInstance.start.mock.invocationCallOrder[0] )
-        .toBeLessThan( Worker.create.mock.invocationCallOrder[0] );
+      expect( loadActivitiesMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( bundleWorkflowsMock.mock.invocationCallOrder[0] );
+      expect( bundleWorkflowsMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( createCatalogMock.mock.invocationCallOrder[0] );
     } );
 
-    it( 'starts the llm pricing retriever before creating the worker', async () => {
-      const { Worker } = await import( '@temporalio/worker' );
-
+    it( 'creates the worker before publishing the catalog, but runs it only after', async () => {
       await bootWorker();
 
-      expect( llmPricingRetrieverInstance.start.mock.invocationCallOrder[0] )
-        .toBeLessThan( Worker.create.mock.invocationCallOrder[0] );
+      // A worker that fails to be created never replaces the catalog, and it never polls before its catalog is published.
+      expect( createWorkerMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( catalogPublisherInstance.start.mock.invocationCallOrder[0] );
+      expect( catalogPublisherInstance.start.mock.invocationCallOrder[0] )
+        .toBeLessThan( workerRunnerInstance.start.mock.invocationCallOrder[0] );
+    } );
+
+    it( 'starts the llm pricing retriever after publishing the catalog and before running the worker', async () => {
+      await bootWorker();
+
       expect( catalogPublisherInstance.start.mock.invocationCallOrder[0] )
         .toBeLessThan( llmPricingRetrieverInstance.start.mock.invocationCallOrder[0] );
-    } );
-
-    it( 'enables TLS when an apiKey is set', async () => {
-      configValues.apiKey = 'secret';
-      const { NativeConnection } = await import( '@temporalio/worker' );
-
-      await bootWorker();
-
-      expect( NativeConnection.connect ).toHaveBeenCalledWith( expect.objectContaining( { apiKey: 'secret', tls: true } ) );
-    } );
-
-    it( 'routes the connection through the configured gRPC proxy', async () => {
-      configValues.grpcProxy = 'proxy:1234';
-      const { NativeConnection } = await import( '@temporalio/worker' );
-
-      await bootWorker();
-
-      expect( NativeConnection.connect ).toHaveBeenCalledWith( expect.objectContaining( {
-        proxy: { type: 'http-connect', targetHost: 'proxy:1234' }
-      } ) );
+      expect( llmPricingRetrieverInstance.start.mock.invocationCallOrder[0] )
+        .toBeLessThan( workerRunnerInstance.start.mock.invocationCallOrder[0] );
     } );
 
     it( 'stops advancing through startup once the signal aborts', async () => {
-      const { NativeConnection } = await import( '@temporalio/worker' );
       loadHooksMock.mockImplementationOnce( async () => {
         interruption.controller.abort( new interruption.KillSignError( 'SIGTERM' ) );
       } );
@@ -381,9 +359,45 @@ describe( 'worker/index', () => {
       await waitForExit();
 
       expect( loadWorkflowsMock ).not.toHaveBeenCalled();
-      expect( NativeConnection.connect ).not.toHaveBeenCalled();
+      expect( createConnectionMock ).not.toHaveBeenCalled();
       expect( mockLog.error ).not.toHaveBeenCalled();
       expect( process.exit ).toHaveBeenCalledWith( 0 );
+    } );
+  } );
+
+  describe( 'build only (--check)', () => {
+    beforeEach( () => {
+      process.argv = [ ...originalArgv.slice( 0, 2 ), '/test/caller/dir', '--check' ];
+    } );
+
+    it( 'bundles the workflows, builds the catalog and exits successfully without connecting to Temporal', async () => {
+      await importWorker();
+      await waitForExit();
+
+      expect( bundleWorkflowsMock ).toHaveBeenCalledWith( '/fake/workflows/path.js' );
+      expect( createCatalogMock ).toHaveBeenCalledOnce();
+      expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
+      expect( initCredentials ).not.toHaveBeenCalled();
+      expect( initTracing ).not.toHaveBeenCalled();
+      expect( createConnectionMock ).not.toHaveBeenCalled();
+      expect( catalogPublisherInstance.start ).not.toHaveBeenCalled();
+      expect( createWorkerMock ).not.toHaveBeenCalled();
+      expect( mockLog.error ).not.toHaveBeenCalled();
+      expect( process.exit ).toHaveBeenCalledWith( 0 );
+    } );
+
+    it( 'reports a bundling failure as a build error, without firing the worker error hooks', async () => {
+      bundleWorkflowsMock.mockRejectedValueOnce( new Error( 'node:fs is not allowed' ) );
+
+      await importWorker();
+      await waitForExit();
+
+      expect( createCatalogMock ).not.toHaveBeenCalled();
+      expect( mockLog.error ).toHaveBeenCalledWith( 'Build error', {
+        error: expect.objectContaining( { message: 'node:fs is not allowed' } )
+      } );
+      expect( mainEventBusMock.emit ).not.toHaveBeenCalledWith( BusEventType.WORKER_ERROR, expect.anything() );
+      expect( process.exit ).toHaveBeenCalledWith( 1 );
     } );
   } );
 
@@ -405,8 +419,8 @@ describe( 'worker/index', () => {
       expect( mockLog.error ).not.toHaveBeenCalled();
       expect( mainEventBusMock.emit ).not.toHaveBeenCalledWith( BusEventType.WORKER_ERROR, expect.anything() );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Shutting down', {
-        shutdownForceTimeMs: 20_000,
-        shutdownGraceTimeMs: 15_000,
+        workerShutdownForceTimeMs: 20_000,
+        workerShutdownGraceTimeMs: 15_000,
         hookFlushTimeoutMs: 5000
       } );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Bye', { exitCode: 0, shutdownDurationMs: expect.any( Number ) } );
@@ -456,6 +470,19 @@ describe( 'worker/index', () => {
       expect( flushPendingHooksMock.mock.invocationCallOrder[0] )
         .toBeLessThan( process.exit.mock.invocationCallOrder[0] );
     } );
+
+    it( 'flushes the buffered Temporal logs after shutting the services down and before flushing the hooks', async () => {
+      await bootWorker();
+
+      interruption.controller.abort( new interruption.KillSignError( 'SIGTERM' ) );
+      await waitForExit();
+
+      expect( flushLogsMock ).toHaveBeenCalledOnce();
+      expect( shutdownServicesMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( flushLogsMock.mock.invocationCallOrder[0] );
+      expect( flushLogsMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( flushPendingHooksMock.mock.invocationCallOrder[0] );
+    } );
   } );
 
   describe( 'failures', () => {
@@ -504,15 +531,19 @@ describe( 'worker/index', () => {
       expect( process.exit ).toHaveBeenCalledWith( 1 );
     } );
 
-    it( 'never creates the worker when publishing the catalog fails', async () => {
-      const { Worker } = await import( '@temporalio/worker' );
+    it( 'never runs the worker when publishing the catalog fails', async () => {
       catalogPublisherInstance.start.mockRejectedValueOnce( new Error( 'catalog failed' ) );
 
       await importWorker();
       await waitForExit();
 
-      expect( Worker.create ).not.toHaveBeenCalled();
+      expect( createWorkerMock ).toHaveBeenCalledOnce();
       expect( workerRunnerInstance.start ).not.toHaveBeenCalled();
+      expect( shutdownServicesMock ).toHaveBeenCalledWith( expect.objectContaining( {
+        workerRunner: workerRunnerInstance,
+        catalogPublisher: catalogPublisherInstance,
+        llmPricingRetriever: null
+      } ) );
       expect( shutdownServicesMock ).toHaveBeenCalledOnce();
       expect( mockLog.error ).toHaveBeenCalledWith( 'Worker error', {
         error: expect.objectContaining( { message: 'catalog failed' } )
@@ -520,17 +551,18 @@ describe( 'worker/index', () => {
       expect( process.exit ).toHaveBeenCalledWith( 1 );
     } );
 
-    it( 'hands the partially built services to shutdown when startup fails', async () => {
-      const { Worker } = await import( '@temporalio/worker' );
-      Worker.create.mockRejectedValueOnce( new Error( 'worker create failed' ) );
+    it( 'never publishes the catalog when creating the worker fails', async () => {
+      createWorkerMock.mockRejectedValueOnce( new Error( 'worker create failed' ) );
 
       await importWorker();
       await waitForExit();
 
+      expect( catalogPublisherInstance.start ).not.toHaveBeenCalled();
       expect( workerRunnerInstance.start ).not.toHaveBeenCalled();
       expect( shutdownServicesMock ).toHaveBeenCalledWith( expect.objectContaining( {
         workerRunner: null,
-        llmPricingRetriever: llmPricingRetrieverInstance,
+        catalogPublisher: null,
+        llmPricingRetriever: null,
         connection: mockConnection
       } ) );
       expect( process.exit ).toHaveBeenCalledWith( 1 );

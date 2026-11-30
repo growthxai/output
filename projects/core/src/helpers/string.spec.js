@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isUrl, toUrlSafeBase64, rxEscape } from './string.js';
+import { isUrl, toUrlSafeBase64, rxEscape, durationPattern, convertDurationToMs } from './string.js';
 
 describe( 'toUrlSafeBase64', () => {
   const urlSafeAlphabet = /^[A-Za-z0-9_-]+$/;
@@ -95,5 +95,34 @@ describe( 'isUrl', () => {
 
   it.each( [ undefined, null, 42, new URL( 'https://example.com' ) ] )( 'rejects non-string values', value => {
     expect( isUrl( value ) ).toBe( false );
+  } );
+} );
+
+describe( 'durationPattern', () => {
+  it.each( [ '0', '15000', '250ms', '1.5s', '15 s', '2M', '1h', '1d' ] )( 'matches %j', value => {
+    expect( durationPattern.test( value ) ).toBe( true );
+  } );
+
+  it.each( [ '', '1.5', '-5s', '5w', '5 minutes', 's', '15  s' ] )( 'does not match %j', value => {
+    expect( durationPattern.test( value ) ).toBe( false );
+  } );
+} );
+
+describe( 'convertDurationToMs', () => {
+  it.each( [
+    [ '0', 0 ],
+    [ '15000', 15_000 ],
+    [ '250ms', 250 ],
+    [ '90s', 90_000 ],
+    [ '2m', 120_000 ],
+    [ '1h', 3_600_000 ],
+    [ '1d', 86_400_000 ],
+    [ '1.5s', 1_500 ],
+    [ '15 s', 15_000 ],
+    [ '15S', 15_000 ],
+    [ '2M', 120_000 ],
+    [ '1.4ms', 1 ]
+  ] )( 'converts %j to %i ms', ( value, expectedMs ) => {
+    expect( convertDurationToMs( value ) ).toBe( expectedMs );
   } );
 } );

@@ -1,7 +1,7 @@
 import { DefaultLogger, GracefulShutdownPeriodExpiredError, Runtime } from '@temporalio/worker';
 import { createChildLogger } from '#logger';
 import { serializeError } from '#helpers/error_serializer';
-import { temporalLogLevel } from './configs.js';
+import { loadVars } from './config_provider.js';
 
 const log = createChildLogger( 'Temporal' );
 const OMITTED_MESSAGES = [ 'Activity failed', 'Workflow failed' ];
@@ -42,6 +42,7 @@ const isLogLevelEnabled = ( configuredLevel, entryLevel ) =>
   temporalLogLevelsOrder.indexOf( entryLevel ) >= temporalLogLevelsOrder.indexOf( configuredLevel );
 
 export const setupTemporalLogger = () => {
+  const { temporalLogLevel } = loadVars( 'temporalLogLevel' );
   Runtime.install( {
     logger: new DefaultLogger( temporalLogLevel, entry => {
       // Already reported by Output activity logs and traces.
