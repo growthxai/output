@@ -8,6 +8,20 @@ const CONNECT_TIMEOUT = '5s';
 const CALL_TIMEOUT_MS = 30_000;
 const GRPC_DEADLINE_EXCEEDED = 4;
 
+/**
+ * Env for `@temporalio/envconfig` with empty `TEMPORAL_*` values removed so they do not override the profile.
+ */
+const buildEnvWithoutEmptyTemporalVars = (): Record<string, string> => {
+  const env: Record<string, string> = {};
+  for ( const [ key, value ] of Object.entries( process.env ) ) {
+    if ( value === undefined || ( key.startsWith( 'TEMPORAL_' ) && value === '' ) ) {
+      continue;
+    }
+    env[key] = value;
+  }
+  return env;
+};
+
 export interface TemporalConnectionConfig {
   address: string;
   namespace: string;
@@ -28,14 +42,18 @@ export interface TemporalClientHandle {
 
 /**
  * Resolves where to connect. Precedence, highest first: flags, TEMPORAL_* env vars, the temporal.toml profile,
- * then the dev stack's Temporal port on localhost (OUTPUT_TEMPORAL_HOST_PORT, 7233 by default) and the default namespace. The profile and env layers are read by `@temporalio/envconfig`; an explicit
- * `--profile` that does not exist throws.
+ * then the dev stack's Temporal port on localhost (OUTPUT_TEMPORAL_HOST_PORT, 7233 by default) and the default namespace.
+ * Empty `TEMPORAL_*` values are treated as unset so they do not override the profile or enable TLS.
+ * The profile and env layers are read by `@temporalio/envconfig`; an explicit `--profile` that does not exist throws.
  *
  * @param flags - Shared Temporal flags
  * @returns The effective address and namespace, and the options to open the connection with
  */
 export function buildConnectionConfig( flags: TemporalFlags = {} ): TemporalConnectionConfig {
-  const profile = loadClientConfigProfile( flags.profile ? { profile: flags.profile } : {} );
+  const profile = loadClientConfigProfile( {
+    ...( flags.profile ? { profile: flags.profile } : {} ),
+    overrideEnvVars: buildEnvWithoutEmptyTemporalVars()
+  } );
   const { connectionOptions, namespace } = toClientOptions( {
     ...profile,
     ...( flags.address ? { address: flags.address } : {} ),
