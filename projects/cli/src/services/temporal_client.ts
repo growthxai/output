@@ -11,11 +11,16 @@ const GRPC_DEADLINE_EXCEEDED = 4;
 /**
  * Env for `@temporalio/envconfig` with empty `TEMPORAL_*` values removed so they do not override the profile.
  */
-const buildEnvWithoutEmptyTemporalVars = (): Record<string, string> => Object.fromEntries(
-  Object.entries( process.env ).filter( ( [ key, value ] ) =>
-    value !== undefined && !( key.startsWith( 'TEMPORAL_' ) && value === '' )
-  )
-);
+const buildEnvWithoutEmptyTemporalVars = (): Record<string, string> => {
+  const env: Record<string, string> = {};
+  for ( const [ key, value ] of Object.entries( process.env ) ) {
+    if ( value === undefined || ( key.startsWith( 'TEMPORAL_' ) && value === '' ) ) {
+      continue;
+    }
+    env[key] = value;
+  }
+  return env;
+};
 
 export interface TemporalConnectionConfig {
   address: string;
