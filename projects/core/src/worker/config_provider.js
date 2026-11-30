@@ -80,7 +80,7 @@ export const loadVars = ( ...names ) => {
 
     const entry = envVarMapping[name];
     if ( !entry ) {
-      throw new ValidationError( `Invalid config name ${name}` );
+      throw new ValidationError( `Invalid config "${name}"` );
     }
 
     const [ envVarName, schema ] = entry;
@@ -95,7 +95,25 @@ export const loadVars = ( ...names ) => {
 };
 
 /**
- * Validates and caches every config at once, so any invalid env var fails in a single call.
+ * Validates and caches every config at once, reporting every invalid env var in one error.
  * @returns {object} every config value, keyed by config name
  */
-export const loadAllVars = () => loadVars( ...Object.keys( envVarMapping ) );
+export const loadAllVars = () => {
+  const errors = [];
+  for ( const [ name, [ envVarName, schema ] ] of Object.entries( envVarMapping ) ) {
+    if ( !loadedVarsCache.has( name ) ) {
+      const { data: value, error } = schema.safeParse( process.env[envVarName] );
+      if ( error ) {
+        errors.push( `Invalid value for environment variable ${envVarName}: ${z.prettifyError( error )}` );
+      } else {
+        loadedVarsCache.set( name, value );
+      }
+    }
+  }
+
+  if ( errors.length > 0 ) {
+    throw new ValidationError( errors.join( '\n' ) );
+  }
+
+  return Object.fromEntries( loadedVarsCache );
+};
