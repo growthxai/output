@@ -91,6 +91,12 @@ describe( 'temporal client', () => {
       expect( buildConnectionConfig( { profile: 'prod' } ) ).toMatchObject( { address: 'env.example:7233', namespace: 'env-ns' } );
     } );
 
+    it( 'lets a nonempty TEMPORAL_API_KEY override the profile key', () => {
+      process.env.TEMPORAL_API_KEY = 'env-key';
+
+      expect( buildConnectionConfig( { profile: 'prod' } ).connectionOptions ).toMatchObject( { apiKey: 'env-key' } );
+    } );
+
     it( 'lets the flags override the environment and the profile', () => {
       process.env.TEMPORAL_ADDRESS = 'env.example:7233';
       process.env.TEMPORAL_NAMESPACE = 'env-ns';

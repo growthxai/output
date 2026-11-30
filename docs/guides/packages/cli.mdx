@@ -601,7 +601,7 @@ The output is always JSON. `--json` is accepted and does nothing, so scripts tha
 Connection settings follow Temporal's standard client configuration, the same one the `temporal` CLI uses, so one profile file can point `workflow debug` at any backend. Highest priority first:
 
 1. The `--address` and `--namespace` flags
-2. Environment variables: `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY` and the other `TEMPORAL_*` variables Temporal defines for TLS
+2. Environment variables: `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY` and the other `TEMPORAL_*` variables Temporal defines for TLS (an empty `TEMPORAL_API_KEY` is treated as unset)
 3. The profile chosen with `--profile` (or `TEMPORAL_PROFILE`, then `default`) in `temporal.toml`
 4. The defaults: `localhost:` plus the dev stack's Temporal port (`OUTPUT_TEMPORAL_HOST_PORT`, `7233` unless overridden), and the namespace `default`
 
