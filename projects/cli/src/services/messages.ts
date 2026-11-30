@@ -168,7 +168,8 @@ ${ux.colorize( 'green', ux.colorize( 'bold', 'Happy customizing! 🛠️' ) )}
 export const getProjectSuccessMessage = (
   folderName: string,
   installSuccess: boolean,
-  credentialsConfigured: boolean = false
+  credentialsConfigured: boolean = false,
+  credentialsInitialized: boolean = true
 ): string => {
   const divider = ux.colorize( 'dim', '─'.repeat( 80 ) );
   const bulletPoint = ux.colorize( 'green', '▸' );
@@ -186,6 +187,13 @@ export const getProjectSuccessMessage = (
       step: 'Install dependencies',
       command: 'npm install',
       note: 'Required before running workflows'
+    } );
+  }
+
+  if ( !credentialsInitialized ) {
+    steps.push( {
+      step: 'Create your credentials key',
+      command: 'npx output credentials init'
     } );
   }
 

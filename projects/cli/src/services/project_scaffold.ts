@@ -32,6 +32,25 @@ interface ProjectConfig {
 }
 
 /**
+ * Optional setup steps after the project files and credentials template are written.
+ */
+export type InitSteps = {
+  checkDeps: boolean;
+  credentialsKey: boolean;
+  configureEnv: boolean;
+  dotenv: boolean;
+  agents: boolean;
+  install: boolean;
+  git: boolean;
+};
+
+/** Options for `runInit`. */
+export type RunInitOptions = {
+  folderName?: string;
+  steps: InitSteps;
+};
+
+/**
  * Check for required dependencies (Docker and Claude CLI)
  * Prompts user to continue if dependencies are missing
  * @throws UserCancelledError if user declines to proceed without dependencies
@@ -256,15 +275,13 @@ interface RunInitState {
 }
 
 /**
- * Run the init command workflow
- * @param skipEnv - Whether to skip environment configuration prompts
- * @param folderName - Optional folder name to skip folder name prompt
+ * Run the init command workflow.
+ *
+ * @param options - Folder name and which optional setup steps to run
  */
-export async function runInit(
-  skipEnv: boolean = false,
-  skipGit: boolean = false,
-  folderName?: string
-): Promise<void> {
+export async function runInit( options: RunInitOptions ): Promise<void> {
+  const { folderName, steps } = options;
+
   // Track state for SIGINT cleanup using an object to avoid let
   const state: RunInitState = {
     projectFolderCreated: false,
@@ -280,8 +297,9 @@ export async function runInit(
   process.on( 'SIGINT', sigintHandler );
 
   try {
-    // Check dependencies first
-    await checkDependencies();
+    if ( steps.checkDeps ) {
+      await checkDependencies();
+    }
 
     const config = await getProjectConfig( folderName );
     state.projectPath = config.projectPath;
@@ -305,37 +323,48 @@ export async function runInit(
     ux.stdout( `Created ${filesCreated.length} project files` );
 
     await createCredentialsTemplate( config.projectPath );
-    initCredentialsAtPath( config.projectPath );
-    ux.stdout( 'Credentials initialized' );
 
-    const credentialsConfigured = await configureCredentials( config.projectPath, skipEnv );
+    if ( steps.credentialsKey ) {
+      initCredentialsAtPath( config.projectPath );
+      ux.stdout( 'Credentials initialized' );
+    }
+
+    const credentialsConfigured = steps.configureEnv ?
+      await configureCredentials( config.projectPath, false ) :
+      false;
     if ( credentialsConfigured ) {
       ux.stdout( 'API credentials configured' );
     }
 
     // Copy .env.example to .env (no secrets - they live in credentials.yml.enc)
-    await fs.copyFile(
-      path.join( config.projectPath, '.env.example' ),
-      path.join( config.projectPath, '.env' )
-    );
+    if ( steps.dotenv ) {
+      await fs.copyFile(
+        path.join( config.projectPath, '.env.example' ),
+        path.join( config.projectPath, '.env' )
+      );
+    }
 
-    await executeCommandWithMessages(
-      () => initializeAgents( config.projectPath ),
-      'Initializing agent system...',
-      'Agent system initialized'
-    );
+    if ( steps.agents ) {
+      await executeCommandWithMessages(
+        () => initializeAgents( config.projectPath ),
+        'Initializing agent system...',
+        'Agent system initialized'
+      );
+    }
 
-    const installSuccess = await executeCommandWithMessages(
-      () => executeNpmInstall( config.projectPath ),
-      'Installing dependencies...',
-      'Dependencies installed'
-    );
+    const installSuccess = steps.install ?
+      await executeCommandWithMessages(
+        () => executeNpmInstall( config.projectPath ),
+        'Installing dependencies...',
+        'Dependencies installed'
+      ) :
+      false;
 
-    if ( !skipGit ) {
+    if ( steps.git ) {
       await maybeInitializeGit( config.projectPath );
     }
 
-    const nextSteps = getProjectSuccessMessage( config.folderName, installSuccess, credentialsConfigured );
+    const nextSteps = getProjectSuccessMessage( config.folderName, installSuccess, credentialsConfigured, steps.credentialsKey );
     ux.stdout( 'Project created successfully!' );
     ux.stdout( nextSteps );
   } catch ( error: unknown ) {

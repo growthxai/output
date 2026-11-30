@@ -2,18 +2,38 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as projectScaffold from '#services/project_scaffold.js';
 import { UserCancelledError } from '#types/errors.js';
-import Init from './init.js';
+import Init, { buildInitSteps } from './init.js';
 
-vi.mock( '#services/project_scaffold.js' );
+const allSteps = { checkDeps: true, credentialsKey: true, configureEnv: true, dotenv: true, agents: true, install: true, git: true };
+const scaffoldOnlySteps = { checkDeps: false, credentialsKey: false, configureEnv: false, dotenv: true, agents: false, install: false, git: false };
 
 describe( 'init command', () => {
   beforeEach( () => {
-    vi.clearAllMocks();
-    vi.mocked( projectScaffold.runInit ).mockResolvedValue( undefined );
+    vi.spyOn( projectScaffold, 'runInit' ).mockResolvedValue( undefined );
   } );
 
   afterEach( () => {
     vi.restoreAllMocks();
+  } );
+
+  describe( 'buildInitSteps', () => {
+    it( 'uses the full default steps when no skip flags are set', () => {
+      expect( buildInitSteps( { 'skip-env': false, 'skip-git': false, 'scaffold-only': false } ) )
+        .toEqual( allSteps );
+    } );
+
+    it( 'turns off configureEnv and git for the matching skip flags', () => {
+      expect( buildInitSteps( { 'skip-env': true, 'skip-git': true, 'scaffold-only': false } ) ).toEqual( {
+        ...allSteps,
+        configureEnv: false,
+        git: false
+      } );
+    } );
+
+    it( 'uses the scaffold-only preset and ignores skip flags', () => {
+      expect( buildInitSteps( { 'skip-env': true, 'skip-git': true, 'scaffold-only': true } ) )
+        .toEqual( scaffoldOnlySteps );
+    } );
   } );
 
   describe( 'command structure', () => {
@@ -48,7 +68,7 @@ describe( 'init command', () => {
       Object.defineProperty( cmd, 'parse', {
         value: vi.fn().mockResolvedValue( {
           args: { folderName: undefined, ...parsedArgs },
-          flags: { 'skip-env': false, 'skip-git': false, ...flags }
+          flags: { 'skip-env': false, 'skip-git': false, 'scaffold-only': false, ...flags }
         } ),
         configurable: true
       } );
@@ -66,11 +86,14 @@ describe( 'init command', () => {
       expect( typeof cmd.run ).toBe( 'function' );
     } );
 
-    it( 'should call runInit with skip-env flag, skip-git flag, and folder name', async () => {
+    it( 'should call runInit with default steps and no folder name', async () => {
       const cmd = createTestCommand();
       await cmd.run();
 
-      expect( projectScaffold.runInit ).toHaveBeenCalledWith( false, false, undefined );
+      expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
+        folderName: undefined,
+        steps: allSteps
+      } );
     } );
 
     it( 'should handle UserCancelledError', async () => {
@@ -113,25 +136,55 @@ describe( 'init command', () => {
       expect( cmd.error ).not.toHaveBeenCalled();
     } );
 
-    it( 'should pass skip-env flag to runInit when --skip-env is provided', async () => {
+    it( 'should pass skip-env as configureEnv: false', async () => {
       const cmd = createTestCommand( [], { 'skip-env': true } );
       await cmd.run();
 
-      expect( projectScaffold.runInit ).toHaveBeenCalledWith( true, false, undefined );
+      expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
+        folderName: undefined,
+        steps: { ...allSteps, configureEnv: false }
+      } );
     } );
 
-    it( 'should pass skip-git flag to runInit when --skip-git is provided', async () => {
+    it( 'should pass skip-git as git: false', async () => {
       const cmd = createTestCommand( [], { 'skip-git': true } );
       await cmd.run();
 
-      expect( projectScaffold.runInit ).toHaveBeenCalledWith( false, true, undefined );
+      expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
+        folderName: undefined,
+        steps: { ...allSteps, git: false }
+      } );
+    } );
+
+    it( 'passes scaffold-only steps and folder name to runInit', async () => {
+      const cmd = createTestCommand( [], { 'scaffold-only': true }, { folderName: 'my-project' } );
+      await cmd.run();
+
+      expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
+        folderName: 'my-project',
+        steps: scaffoldOnlySteps
+      } );
+    } );
+
+    it( 'requires a folder name for scaffold-only', async () => {
+      const cmd = createTestCommand( [], { 'scaffold-only': true } );
+      cmd.error = vi.fn( ( msg: string ) => {
+        throw new Error( msg );
+      } ) as any;
+
+      await expect( cmd.run() ).rejects.toThrow( '--scaffold-only requires a folder name.' );
+      expect( cmd.error ).toHaveBeenCalledTimes( 1 );
+      expect( projectScaffold.runInit ).not.toHaveBeenCalled();
     } );
 
     it( 'should pass folder name to runInit when provided', async () => {
       const cmd = createTestCommand( [], {}, { folderName: 'my-project' } );
       await cmd.run();
 
-      expect( projectScaffold.runInit ).toHaveBeenCalledWith( false, false, 'my-project' );
+      expect( projectScaffold.runInit ).toHaveBeenCalledWith( {
+        folderName: 'my-project',
+        steps: allSteps
+      } );
     } );
   } );
 } );
