@@ -149,9 +149,9 @@ const {
     hashSourceCodeMock: vi.fn().mockResolvedValue( 'catalog-hash' ),
     interruption,
     llmPricingRetrieverInstance,
-    loadActivitiesMock: vi.fn().mockResolvedValue( { activities: {} } ),
+    loadActivitiesMock: vi.fn().mockResolvedValue( { activities: {}, options: 'activity-options-source' } ),
     loadHooksMock: vi.fn().mockResolvedValue( undefined ),
-    loadWorkflowsMock: vi.fn().mockResolvedValue( { workflows: [], entrypoint: '/fake/workflows/path.js' } ),
+    loadWorkflowsMock: vi.fn().mockResolvedValue( { workflows: [], entrypoint: 'entrypoint-source', options: 'workflow-options-source' } ),
     logIsolateSizingMock: vi.fn(),
     mainEventBusMock: { emit: vi.fn(), on: vi.fn() },
     mockConnection: { close: vi.fn().mockResolvedValue( undefined ) },
@@ -247,6 +247,12 @@ const bootWorker = async () => {
 
 const waitForExit = () => vi.waitFor( () => expect( process.exit ).toHaveBeenCalled() );
 
+const generatedModules = {
+  entrypoint: 'entrypoint-source',
+  activityOptions: 'activity-options-source',
+  workflowOptions: 'workflow-options-source'
+};
+
 describe( 'worker/index', () => {
   const originalArgv = process.argv;
 
@@ -291,7 +297,7 @@ describe( 'worker/index', () => {
       expect( loadHooksMock ).toHaveBeenCalledWith( '/test/caller/dir' );
       expect( loadWorkflowsMock ).toHaveBeenCalledWith( '/test/caller/dir' );
       expect( loadActivitiesMock ).toHaveBeenCalledWith( '/test/caller/dir', [] );
-      expect( bundleWorkflowsMock ).toHaveBeenCalledWith( '/fake/workflows/path.js' );
+      expect( bundleWorkflowsMock ).toHaveBeenCalledWith( generatedModules );
       expect( initCredentials ).toHaveBeenCalledOnce();
       expect( initTracing ).toHaveBeenCalledOnce();
       expect( createCatalogMock ).toHaveBeenCalledWith( { workflows: [], activities: {} } );
@@ -404,7 +410,7 @@ describe( 'worker/index', () => {
       await importWorker();
       await waitForExit();
 
-      expect( bundleWorkflowsMock ).toHaveBeenCalledWith( '/fake/workflows/path.js' );
+      expect( bundleWorkflowsMock ).toHaveBeenCalledWith( generatedModules );
       expect( createCatalogMock ).toHaveBeenCalledOnce();
       expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
       expect( loadAllVarsMock ).not.toHaveBeenCalled();
