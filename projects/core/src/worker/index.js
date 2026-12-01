@@ -71,13 +71,13 @@ const execute = async () => {
   await run( () => loadHooks( callerDir ) );
 
   log.info( 'Loading workflows...', { callerDir } );
-  const { workflows, entrypoint: workflowsPath } = await run( () => loadWorkflows( callerDir ) );
+  const { workflows, entrypoint, options: workflowOptions } = await run( () => loadWorkflows( callerDir ) );
 
   log.info( 'Loading activities...', { callerDir } );
-  const { activities } = await run( () => loadActivities( callerDir, workflows ) );
+  const { activities, options: activityOptions } = await run( () => loadActivities( callerDir, workflows ) );
 
   log.info( 'Bundling workflows...' );
-  const workflowBundle = await run( () => bundleWorkflows( workflowsPath ) );
+  const workflowBundle = await run( () => bundleWorkflows( { entrypoint, activityOptions, workflowOptions } ) );
 
   log.info( 'Creating workflows catalog...' );
   const catalog = run( () => createCatalog( { workflows, activities } ) );
