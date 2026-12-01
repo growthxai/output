@@ -59,17 +59,19 @@ A changeset is a small markdown file that lives in `.changeset/` and describes:
 2. **What kind of bump** (patch, minor, major)
 3. **A description** of the change
 
-Here's a real example from this repo (`.changeset/fix-publish-add-next.md`):
+Here's an example (`.changeset/fix-publish-add-next.md`):
 
 ```markdown
 ---
 "@outputai/cli": patch
 ---
 
-Fix prod publish to include build step before publishing to npm.
+Fixed the production publish to run the build step before publishing to npm.
 ```
 
 The frontmatter (`---` block) says "bump `@outputai/cli` by a patch version." Since all our packages are in a fixed group, this actually bumps **all** of them together.
+
+The summary is published verbatim in the changelog, so follow the format in [.changeset/README.md](.changeset/README.md).
 
 ### Do I need to add a changeset?
 
