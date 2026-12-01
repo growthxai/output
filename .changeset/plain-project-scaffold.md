@@ -2,4 +2,4 @@
 '@outputai/cli': minor
 ---
 
-Add `output init <folder> --scaffold-only` for agents and CI: write project files, the credentials template, and `.env` without installs, git, Claude setup, or interactive prompts.
+Added `output init <folder> --scaffold-only` for agents and CI, which writes the project files, the credentials template and `.env` without installing dependencies, initializing git, setting up Claude or prompting.

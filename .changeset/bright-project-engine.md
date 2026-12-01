@@ -2,4 +2,4 @@
 '@outputai/cli': patch
 ---
 
-Set generated projects' Node.js minimum to 24.15.0 to match the Output CLI and core packages.
+Updated the minimum Node.js version of generated projects to 24.15.0, matching the Output CLI and core packages.

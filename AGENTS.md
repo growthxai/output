@@ -22,6 +22,7 @@ This monorepo uses **pnpm workspaces** with a `pnpm-workspace.yaml` and `pnpm-lo
 4. Prefer a functional approach over an object-oriented approach; avoid classes/inheritance unless absolutely necessary.
 5. DO NOT opt out of linting rules or change the linting rules unless specifically requested by the user.
 6. Always ask the user if they would like to update the documentation after any new changes.
+7. Before opening a PR, read [RELEASING.md](RELEASING.md) for what a change needs to ship, such as a changeset.
 
 ## How to confirm you've made changes successfully
 

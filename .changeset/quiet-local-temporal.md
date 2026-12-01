@@ -2,4 +2,4 @@
 '@outputai/cli': patch
 ---
 
-Treat empty `TEMPORAL_*` environment variables as unset so local Temporal commands keep profile settings and do not enable TLS from a blank API key.
+Fixed empty `TEMPORAL_*` environment variables being treated as set. Local Temporal commands now keep the profile settings, and a blank API key no longer enables TLS.
