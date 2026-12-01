@@ -9,10 +9,8 @@ const totalmemMock = vi.hoisted( () => vi.fn( () => 10_000 ) );
 vi.mock( 'node:v8', () => ( { getHeapStatistics: getHeapStatisticsMock } ) );
 vi.mock( 'node:os', () => ( { totalmem: totalmemMock } ) );
 
-vi.mock( './configs.js', () => ( {
-  get workerTelemetryIntervalMs() {
-    return configMock.workerTelemetryIntervalMs;
-  }
+vi.mock( './config_provider.js', () => ( {
+  loadVars: () => ( { workerTelemetryIntervalMs: configMock.workerTelemetryIntervalMs } )
 } ) );
 
 vi.mock( '#logger', () => ( { createChildLogger: createChildLoggerMock } ) );

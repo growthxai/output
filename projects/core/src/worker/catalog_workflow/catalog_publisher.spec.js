@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkflowNotFoundError } from '@temporalio/client';
+import { Client, WorkflowNotFoundError } from '@temporalio/client';
 import { WorkflowExecutionAlreadyStartedError, WorkflowIdConflictPolicy } from '@temporalio/common';
 import { CatalogPublisher } from './catalog_publisher.js';
 
@@ -8,20 +8,20 @@ const {
   describeMock,
   getHandleMock,
   mockLog,
+  namespace,
   serializeErrorMock,
   sleepMock,
   startMock,
-  taskQueue,
   terminateMock
 } = vi.hoisted( () => ( {
   catalogId: 'test-catalog',
   describeMock: vi.fn(),
   getHandleMock: vi.fn(),
   mockLog: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  namespace: 'test-namespace',
   serializeErrorMock: vi.fn( error => ( { message: error.message } ) ),
   sleepMock: vi.fn(),
   startMock: vi.fn(),
-  taskQueue: 'test-queue',
   terminateMock: vi.fn()
 } ) );
 
@@ -29,7 +29,9 @@ vi.mock( '#logger', () => ( { createChildLogger: () => mockLog } ) );
 vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMock } ) );
 vi.mock( '#consts', () => ( { WORKFLOW_CATALOG: 'catalog' } ) );
 vi.mock( '#helpers/promise', () => ( { sleepCancellable: sleepMock } ) );
-vi.mock( '../configs.js', () => ( { catalogId, taskQueue } ) );
+vi.mock( '../config_provider.js', () => ( {
+  loadVars: () => ( { catalogId, temporalNamespace: namespace } )
+} ) );
 vi.mock( '@temporalio/client', async importOriginal => {
   const actual = await importOriginal();
   return {
@@ -41,12 +43,11 @@ vi.mock( '@temporalio/client', async importOriginal => {
 } );
 
 const RETRY_DELAY = 10_000;
-const namespace = 'default';
 const catalogHash = 'catalog-hash';
 const catalog = { workflows: [], workflowNames: { workflow: 'workflow' }, activities: {} };
 
 const startArguments = {
-  taskQueue,
+  taskQueue: catalogId,
   workflowId: catalogId,
   workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,
   workflowTaskTimeout: 30_000,
@@ -64,7 +65,7 @@ const notFound = () => new WorkflowNotFoundError( 'not found' );
 const alreadyStarted = () => new WorkflowExecutionAlreadyStartedError( 'already started', catalogId, 'catalog' );
 
 const createPublisher = ( signal = new AbortController().signal ) =>
-  new CatalogPublisher( { connection: {}, namespace, catalog, catalogHash, signal } );
+  new CatalogPublisher( { connection: {}, catalog, catalogHash, signal } );
 
 const flushPromises = async () => Array
   .from( { length: 10 } )
@@ -81,6 +82,12 @@ describe( 'CatalogPublisher', () => {
   } );
 
   describe( 'publish paths', () => {
+    it( 'creates the client on the configured namespace', () => {
+      createPublisher();
+
+      expect( Client ).toHaveBeenCalledWith( { connection: {}, namespace } );
+    } );
+
     it( 'starts the catalog when nothing is running', async () => {
       const publisher = createPublisher();
 

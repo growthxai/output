@@ -2,7 +2,7 @@ import { totalmem } from 'node:os';
 import { getHeapStatistics } from 'node:v8';
 import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
-import { workerTelemetryIntervalMs } from './configs.js';
+import { loadVars } from './config_provider.js';
 
 const log = createChildLogger( 'Telemetry' );
 
@@ -122,9 +122,11 @@ export const logIsolateSizing = ( { worker } ) => {
  * @param {import('@temporalio/worker').Worker} params.worker The created Temporal worker.
  */
 export const setupTelemetry = ( { worker } ) => {
+  const { workerTelemetryIntervalMs } = loadVars( 'workerTelemetryIntervalMs' );
   if ( workerTelemetryIntervalMs <= 0 ) {
     return;
   }
+
   setInterval( () => {
     try {
       const memoryUsage = process.memoryUsage();

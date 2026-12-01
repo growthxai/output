@@ -15,10 +15,8 @@ const {
   runtimeInstallMock: vi.fn()
 } ) );
 
-vi.mock( './configs.js', () => ( {
-  get temporalLogLevel() {
-    return configsMock.temporalLogLevel;
-  }
+vi.mock( './config_provider.js', () => ( {
+  loadVars: () => ( { temporalLogLevel: configsMock.temporalLogLevel } )
 } ) );
 // The real error class, so the demotion is checked against what Temporal actually throws
 vi.mock( '@temporalio/worker', async importOriginal => ( {
@@ -209,5 +207,56 @@ describe( 'setupTemporalLogger', () => {
 
       expect( logMock.log ).toHaveBeenCalledWith( 'error', 'Worker failed', { error: 'timed out' } );
     } );
+  } );
+} );
+
+/** Reloads the module, so no runtime is installed yet */
+const importTemporalLogger = async () => {
+  vi.resetModules();
+  return import( './temporal_logger.js' );
+};
+
+describe( 'getTemporalLogger', () => {
+  beforeEach( () => {
+    vi.clearAllMocks();
+  } );
+
+  it( 'returns undefined before the runtime is installed', async () => {
+    const { getTemporalLogger } = await importTemporalLogger();
+
+    expect( getTemporalLogger() ).toBeUndefined();
+  } );
+
+  it( 'returns the logger of the runtime installed by setupTemporalLogger', async () => {
+    const logger = { log: vi.fn() };
+    runtimeInstallMock.mockReturnValueOnce( { logger } );
+    const { setupTemporalLogger: setup, getTemporalLogger } = await importTemporalLogger();
+
+    setup();
+
+    expect( getTemporalLogger() ).toBe( logger );
+  } );
+} );
+
+describe( 'flushTemporalLogs', () => {
+  beforeEach( () => {
+    vi.clearAllMocks();
+  } );
+
+  it( 'does nothing before the runtime is installed', async () => {
+    const { flushTemporalLogs } = await importTemporalLogger();
+
+    expect( () => flushTemporalLogs() ).not.toThrow();
+  } );
+
+  it( 'flushes the logs of the runtime installed by setupTemporalLogger', async () => {
+    const runtime = { flushLogs: vi.fn() };
+    runtimeInstallMock.mockReturnValueOnce( runtime );
+    const { setupTemporalLogger: setup, flushTemporalLogs } = await importTemporalLogger();
+
+    setup();
+    flushTemporalLogs();
+
+    expect( runtime.flushLogs ).toHaveBeenCalledOnce();
   } );
 } );

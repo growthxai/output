@@ -1,7 +1,7 @@
 import { DefaultLogger, GracefulShutdownPeriodExpiredError, Runtime } from '@temporalio/worker';
 import { createChildLogger } from '#logger';
 import { serializeError } from '#helpers/error_serializer';
-import { temporalLogLevel } from './configs.js';
+import { loadVars } from './config_provider.js';
 
 const log = createChildLogger( 'Temporal' );
 const OMITTED_MESSAGES = [ 'Activity failed', 'Workflow failed' ];
@@ -41,8 +41,13 @@ const temporalLogLevelsOrder = [
 const isLogLevelEnabled = ( configuredLevel, entryLevel ) =>
   temporalLogLevelsOrder.indexOf( entryLevel ) >= temporalLogLevelsOrder.indexOf( configuredLevel );
 
+const state = {
+  runtime: null
+};
+
 export const setupTemporalLogger = () => {
-  Runtime.install( {
+  const { temporalLogLevel } = loadVars( 'temporalLogLevel' );
+  state.runtime = Runtime.install( {
     logger: new DefaultLogger( temporalLogLevel, entry => {
       // Already reported by Output activity logs and traces.
       if ( OMITTED_MESSAGES.includes( entry.message ) ) {
@@ -63,4 +68,15 @@ export const setupTemporalLogger = () => {
       }
     }
   } );
+};
+
+/** Returns the logger of the Temporal runtime installed here, undefined before it is installed */
+export const getTemporalLogger = () => state.runtime?.logger;
+
+/**
+ * Flushes the logs buffered by the Temporal runtime installed here, without ever creating one.
+ * Temporal buffers its forwarded logs for 100ms, so flushing prints them immediately instead of waiting.
+ */
+export const flushTemporalLogs = () => {
+  state.runtime?.flushLogs();
 };

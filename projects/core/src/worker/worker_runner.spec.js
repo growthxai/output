@@ -42,15 +42,19 @@ describe( 'WorkerRunner', () => {
     const { worker, drain } = createWorker();
     const runner = createRunner( worker );
 
+    expect( runner.hasStarted ).toBe( false );
+
     const run = runner.start();
 
     expect( worker.run ).toHaveBeenCalledOnce();
     expect( runner.running ).toBe( true );
+    expect( runner.hasStarted ).toBe( true );
 
     drain();
     await run;
 
     expect( runner.running ).toBe( false );
+    expect( runner.hasStarted ).toBe( true );
   } );
 
   it( 'returns the same execution when started more than once', async () => {
@@ -78,6 +82,7 @@ describe( 'WorkerRunner', () => {
     expect( worker.run ).not.toHaveBeenCalled();
     expect( worker.shutdown ).not.toHaveBeenCalled();
     expect( runner.running ).toBe( false );
+    expect( runner.hasStarted ).toBe( false );
   } );
 
   it( 'drains the worker when the signal aborts', async () => {

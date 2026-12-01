@@ -1,7 +1,7 @@
 import { Client, WorkflowNotFoundError } from '@temporalio/client';
 import { WorkflowExecutionAlreadyStartedError, WorkflowIdConflictPolicy } from '@temporalio/common';
 import { WORKFLOW_CATALOG } from '#consts';
-import { catalogId as workflowId, taskQueue } from '../configs.js';
+import { loadVars } from '../config_provider.js';
 import { createChildLogger } from '#logger';
 import { CancelableRunner } from '#helpers/cancelable_runner';
 import { sleepCancellable } from '#helpers/promise';
@@ -21,12 +21,13 @@ export class CatalogPublisher extends CancelableRunner {
   #catalog = null;
   #catalogHash = null;
   #client = null;
+  #workflowId = null;
 
   async #describe() {
     log.info( 'Checking running catalog hash against worker hash...' );
 
     try {
-      const description = await this.#client.workflow.getHandle( workflowId ).describe();
+      const description = await this.#client.workflow.getHandle( this.#workflowId ).describe();
       return description.closeTime ? null : {
         runId: description.runId,
         hash: description.memo?.hash
@@ -43,7 +44,7 @@ export class CatalogPublisher extends CancelableRunner {
     log.info( 'Terminating previous catalog workflow...' );
 
     try {
-      const handle = await this.#client.workflow.getHandle( workflowId, runId );
+      const handle = await this.#client.workflow.getHandle( this.#workflowId, runId );
       await handle.terminate( `Systematic terminating. Superseded by catalog ${this.#catalogHash}` );
     } catch ( error ) {
       if ( !( error instanceof WorkflowNotFoundError ) ) {
@@ -57,8 +58,9 @@ export class CatalogPublisher extends CancelableRunner {
 
     try {
       await this.#client.workflow.start( WORKFLOW_CATALOG, {
-        taskQueue,
-        workflowId,
+        // The worker polls a task queue named after the catalog id, which is also this workflow's id
+        taskQueue: this.#workflowId,
+        workflowId: this.#workflowId,
         workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,
         workflowTaskTimeout: WORKFLOW_TASK_TIMEOUT,
         args: [ this.#catalog ],
@@ -121,13 +123,14 @@ export class CatalogPublisher extends CancelableRunner {
   /**
    * @param {object} options
    * @param {import('@temporalio/client').Connection} options.connection
-   * @param {string} options.namespace
    * @param {object} options.catalog
    * @param {string} options.catalogHash
    * @param {AbortSignal} options.signal
    */
-  constructor( { connection, namespace, catalog, catalogHash, signal } ) {
+  constructor( { connection, catalog, catalogHash, signal } ) {
     super( { signal } );
+    const { catalogId: workflowId, temporalNamespace: namespace } = loadVars( 'catalogId', 'temporalNamespace' );
+    this.#workflowId = workflowId;
     this.#catalog = catalog;
     this.#catalogHash = catalogHash;
     this.#client = new Client( { connection, namespace } );

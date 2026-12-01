@@ -38,7 +38,13 @@ export const shutdownServices = async services => {
   if ( services.llmPricingRetriever?.running ) {
     await invokeShutdown( () => services.llmPricingRetriever.stop(), 'LLM Pricing Retriever' );
   }
-  if ( services.connection ) {
-    await invokeShutdown( () => services.connection.close(), 'Temporal Connection' );
+  if ( !services.connection ) {
+    return;
   }
+  // Temporal only releases a worker's hold on the connection when its run ends, closing it before then throws
+  if ( services.workerRunner && !services.workerRunner.hasStarted ) {
+    log.warn( 'Temporal Connection stop skipped: Worker never started, so it still holds the connection, which closes when the process exits' );
+    return;
+  }
+  await invokeShutdown( () => services.connection.close(), 'Temporal Connection' );
 };

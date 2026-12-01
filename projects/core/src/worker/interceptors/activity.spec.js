@@ -64,15 +64,6 @@ vi.mock( './headers.js', () => ( {
 const mainEventBusEmitMock = vi.fn();
 vi.mock( '#bus', () => ( { mainEventBus: { emit: mainEventBusEmitMock } } ) );
 
-vi.mock( '../configs.js', () => ( {
-  get activityHeartbeatEnabled() {
-    return process.env.OUTPUT_ACTIVITY_HEARTBEAT_ENABLED !== 'false';
-  },
-  get activityHeartbeatIntervalMs() {
-    return parseInt( process.env.OUTPUT_ACTIVITY_HEARTBEAT_INTERVAL_MS || '120000', 10 );
-  }
-} ) );
-
 const makeActivities = () => ( {
   'myWorkflow#myStep': { [METADATA_ACCESS_SYMBOL]: { type: 'step' } }
 } );
@@ -92,14 +83,10 @@ describe( 'ActivityExecutionInterceptor', () => {
     activityInfoMock.attempt = 1;
     delete activityInfoMock.retryPolicy;
     vi.useFakeTimers();
-    // Default: heartbeat enabled with 50ms interval for fast tests
-    vi.stubEnv( 'OUTPUT_ACTIVITY_HEARTBEAT_ENABLED', 'true' );
-    vi.stubEnv( 'OUTPUT_ACTIVITY_HEARTBEAT_INTERVAL_MS', '50' );
   } );
 
   afterEach( () => {
     vi.useRealTimers();
-    vi.unstubAllEnvs();
   } );
 
   it( 'records trace start and end events on successful execution', async () => {
@@ -299,7 +286,9 @@ describe( 'ActivityExecutionInterceptor', () => {
 
   it( 'sends periodic heartbeats and stops after successful execution', async () => {
     const { ActivityExecutionInterceptor } = await import( './activity.js' );
-    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    const interceptor = new ActivityExecutionInterceptor( {
+      activities: makeActivities(), workflows: makeWorkflows(), useHeartbeat: true, heartbeatMs: 50
+    } );
 
     const deferred = { resolve: null };
     const next = vi.fn().mockImplementation( () => new Promise( r => {
@@ -329,7 +318,9 @@ describe( 'ActivityExecutionInterceptor', () => {
 
   it( 'clears heartbeat interval after activity fails', async () => {
     const { ActivityExecutionInterceptor } = await import( './activity.js' );
-    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    const interceptor = new ActivityExecutionInterceptor( {
+      activities: makeActivities(), workflows: makeWorkflows(), useHeartbeat: true, heartbeatMs: 50
+    } );
     const next = vi.fn().mockRejectedValue( new Error( 'boom' ) );
 
     const promise = interceptor.execute( makeInput(), next );
@@ -359,10 +350,11 @@ describe( 'ActivityExecutionInterceptor', () => {
     );
   } );
 
-  it( 'does not heartbeat when OUTPUT_ACTIVITY_HEARTBEAT_ENABLED is false', async () => {
-    vi.stubEnv( 'OUTPUT_ACTIVITY_HEARTBEAT_ENABLED', 'false' );
+  it( 'does not heartbeat when the heartbeat is disabled', async () => {
     const { ActivityExecutionInterceptor } = await import( './activity.js' );
-    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    const interceptor = new ActivityExecutionInterceptor( {
+      activities: makeActivities(), workflows: makeWorkflows(), useHeartbeat: false, heartbeatMs: 50
+    } );
 
     const deferred = { resolve: null };
     const next = vi.fn().mockImplementation( () => new Promise( r => {

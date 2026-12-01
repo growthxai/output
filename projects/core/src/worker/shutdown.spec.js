@@ -11,7 +11,7 @@ vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMo
 
 /** Stands in for the services registry built during startup, with every service active. */
 const createServices = () => ( {
-  workerRunner: { running: true, stop: vi.fn().mockResolvedValue( undefined ) },
+  workerRunner: { running: true, hasStarted: true, stop: vi.fn().mockResolvedValue( undefined ) },
   connectionMonitor: { running: true, stop: vi.fn().mockResolvedValue( undefined ) },
   catalogPublisher: { running: true, stop: vi.fn().mockResolvedValue( undefined ) },
   llmPricingRetriever: { running: true, stop: vi.fn().mockResolvedValue( undefined ) },
@@ -91,6 +91,20 @@ describe( 'shutdownServices', () => {
     expect( services.workerRunner.stop ).not.toHaveBeenCalled();
     expect( mockLog.info ).not.toHaveBeenCalledWith( 'Stopping Worker...' );
     expect( services.connection.close ).toHaveBeenCalledOnce();
+  } );
+
+  it( 'skips closing the connection when the worker never started, since Temporal still holds it', async () => {
+    const services = createServices();
+    services.workerRunner.running = false;
+    services.workerRunner.hasStarted = false;
+
+    await shutdownServices( services );
+
+    expect( services.connection.close ).not.toHaveBeenCalled();
+    expect( mockLog.info ).not.toHaveBeenCalledWith( 'Stopping Temporal Connection...' );
+    expect( mockLog.warn ).toHaveBeenCalledWith(
+      'Temporal Connection stop skipped: Worker never started, so it still holds the connection, which closes when the process exits'
+    );
   } );
 
   it( 'skips a connection monitor that already exited', async () => {

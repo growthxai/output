@@ -4,7 +4,6 @@ import { Storage } from '#async_storage';
 import * as Tracing from '#tracing';
 import { headersToObject } from './headers.js';
 import { ActivitySpecialOutput, BusEventType, METADATA_ACCESS_SYMBOL } from '#consts';
-import { activityHeartbeatEnabled, activityHeartbeatIntervalMs } from '../configs.js';
 import { mainEventBus } from '#bus';
 import { inheritsFromAnyNamedType } from '#helpers/errors';
 import { serializeError } from '#helpers/error_serializer';
@@ -27,7 +26,7 @@ import { FatalError, TransparentFatalError } from '#errors';
   - Headers injected by the workflow interceptor
 */
 export class ActivityExecutionInterceptor {
-  constructor( { activities, workflows } ) {
+  constructor( { activities, workflows, useHeartbeat, heartbeatMs } ) {
     // convert activities{} object to a map: activityType:kind
     this.activityKindMap = new Map( Object.entries( activities )
       .map( ( [ type, fn ] ) => ( [ type, fn[METADATA_ACCESS_SYMBOL].type ] ) ) );
@@ -36,6 +35,9 @@ export class ActivityExecutionInterceptor {
     this.workflowsPathMap = new Map( workflows.flatMap( ( { name, aliases, path } ) =>
       [ name, ...aliases ?? [] ].map( a => ( [ a, path ] ) )
     ) );
+
+    this.useHeartbeat = useHeartbeat;
+    this.heartbeatMs = heartbeatMs;
   };
 
   async execute( input, next ) {
@@ -74,7 +76,7 @@ export class ActivityExecutionInterceptor {
 
     try {
       // Sends heartbeat to communicate that activity is still alive
-      state.heartbeat = activityHeartbeatEnabled && setInterval( () => Context.current().heartbeat(), activityHeartbeatIntervalMs );
+      state.heartbeat = this.useHeartbeat && setInterval( () => Context.current().heartbeat(), this.heartbeatMs );
 
       const output = await Storage.runWithContext( async _ => next( input ), storageContext );
 

@@ -116,6 +116,7 @@ npm run output:worker:check   # bundle-check workflows (runs output-worker --che
 ```
 
 It exits non-zero and names the offending module when a workflow can't be bundled.
+It also loads your hook files, so a hook that fails at import time fails the check.
 
 To gate merges, wire it into your CI — for example, GitHub Actions:
 

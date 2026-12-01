@@ -1,26 +1,29 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bundleWorkflowCode } from '@temporalio/worker';
-import { loadWorkflows } from './loader/workflows.js';
-import { loadActivities } from './loader/activities.js';
 import { webpackConfigHook } from './bundler_options.js';
-import { workflowInterceptorModules } from './interceptors/modules.js';
+import { flushTemporalLogs, getTemporalLogger } from './temporal_logger.js';
+
+const workflowInterceptorModules = [ join( dirname( fileURLToPath( import.meta.url ) ), 'interceptors/workflow.js' ) ];
 
 /**
- * Bundle a project's workflows exactly as the worker does, without a Temporal server.
+ * Bundles the workflow code with the same options Worker.create uses when it bundles itself.
  *
- * Mirrors the worker's startup prep (`loadWorkflows` -> `loadActivities` ->
- * `createWorkflowsEntryPoint`) and then runs the same bundler (`bundleWorkflowCode`)
- * with the same inputs `Worker.create` derives — `webpackConfigHook` and
- * `workflowInterceptorModules` — so it stays in parity with worker startup. Rejects if
- * the Temporal webpack bundler fails, e.g. a `node:` built-in in the workflow's
- * transitive import graph.
+ * The bundler logs through the Temporal runtime logger, which buffers forwarded entries for at least 100ms.
+ * The buffer is flushed once bundling settles, so the webpack output prints in place and is not lost on a fast exit.
  *
- * @param {string} rootDir directory to discover workflows in
+ * @param {string} workflowsPath - Generated workflows entrypoint
  * @returns {Promise<import('@temporalio/worker').WorkflowBundleWithSourceMap>}
  */
-export async function bundleWorkflows( rootDir ) {
-  const { workflows, entrypoint: workflowsPath } = await loadWorkflows( rootDir );
-  // Writes worker/temp/__activity_options.js, which the workflow interceptor module
-  // imports — the worker generates it via loadActivities() before Worker.create bundles.
-  await loadActivities( rootDir, workflows );
-  return bundleWorkflowCode( { workflowsPath, workflowInterceptorModules, webpackConfigHook } );
-}
+export const bundleWorkflows = async workflowsPath => {
+  try {
+    return await bundleWorkflowCode( {
+      workflowsPath,
+      workflowInterceptorModules,
+      webpackConfigHook,
+      logger: getTemporalLogger()
+    } );
+  } finally {
+    flushTemporalLogs();
+  }
+};
