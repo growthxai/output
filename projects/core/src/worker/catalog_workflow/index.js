@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { dirname } from 'node:path';
 import { METADATA_ACCESS_SYMBOL } from '#consts';
@@ -5,6 +6,12 @@ import { Catalog, CatalogActivity, CatalogWorkflow } from './catalog.js';
 import { createChildLogger } from '#logger';
 
 const log = createChildLogger( 'Catalog' );
+
+/** Fingerprint project source and published workflow schemas, independent of discovery order and checkout paths. */
+export const hashCatalog = ( { workflows }, sourceHash ) => {
+  const schemas = workflows.map( ( { name, inputSchema, outputSchema } ) => JSON.stringify( [ name, inputSchema, outputSchema ] ) ).sort();
+  return createHash( 'sha256' ).update( JSON.stringify( [ sourceHash, schemas ] ) ).digest( 'hex' );
+};
 
 /**
  * Converts a Zod schema to JSON Schema format.

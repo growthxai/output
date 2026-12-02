@@ -142,7 +142,7 @@ const {
     catalogPublisherInstance,
     configValues,
     connectionMonitorInstance,
-    createCatalogMock: vi.fn().mockReturnValue( { workflowNames: [ 'demo' ] } ),
+    createCatalogMock: vi.fn().mockReturnValue( { workflowNames: [ 'demo' ], workflows: [] } ),
     createConnectionMock: vi.fn(),
     createWorkerMock: vi.fn(),
     flushDataMock: vi.fn().mockResolvedValue( undefined ),
@@ -192,7 +192,7 @@ vi.mock( './loader/workflows.js', () => ( { loadWorkflows: loadWorkflowsMock } )
 vi.mock( './loader/activities.js', () => ( { loadActivities: loadActivitiesMock } ) );
 vi.mock( './loader/hooks.js', () => ( { loadHooks: loadHooksMock } ) );
 vi.mock( './loader/tools.js', () => ( { hashSourceCode: hashSourceCodeMock } ) );
-vi.mock( './catalog_workflow/index.js', () => ( { createCatalog: createCatalogMock } ) );
+vi.mock( './catalog_workflow/index.js', async importOriginal => ( { ...await importOriginal(), createCatalog: createCatalogMock } ) );
 vi.mock( './bundle.js', () => ( { bundleWorkflows: bundleWorkflowsMock } ) );
 vi.mock( './create_connection.js', () => ( { createConnection: createConnectionMock } ) );
 vi.mock( './worker_initializer.js', () => ( { createWorker: createWorkerMock } ) );
@@ -310,8 +310,8 @@ describe( 'worker/index', () => {
       } );
       expect( CatalogPublisher ).toHaveBeenCalledWith( {
         connection: mockConnection,
-        catalog: { workflowNames: [ 'demo' ] },
-        catalogHash: 'catalog-hash',
+        catalog: { workflowNames: [ 'demo' ], workflows: [] },
+        catalogHash: expect.stringMatching( /^[a-f0-9]{64}$/ ),
         signal
       } );
       expect( catalogPublisherInstance.start ).toHaveBeenCalledOnce();

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { Parser } from '@oclif/core';
 import { getEvalWorkflowName } from '#utils/eval_naming.js';
 import { renderEvalOutput } from '#utils/eval_render.js';
 import type { EvalOutput } from '@outputai/core/evals';
@@ -68,10 +69,28 @@ describe( 'workflow test command', () => {
       expect( WorkflowTest.flags.catalog.env ).toBe( 'OUTPUT_CATALOG_ID' );
       expect( WorkflowTest.flags.catalog.char ).toBe( 'c' );
     } );
+
+    it( 'parses repeated evaluator flags and required-only together', async () => {
+      const { default: WorkflowTest } = await import( './test.js' );
+      const { flags } = await Parser.parse( [ 'simple', '--cached', '--evaluator', 'first', '--evaluator', 'last', '--required-only' ], {
+        flags: WorkflowTest.flags,
+        args: WorkflowTest.args
+      } );
+      expect( flags.evaluator ).toEqual( [ 'first', 'last' ] );
+      expect( flags['required-only'] ).toBe( true );
+    } );
+
+    it.each( [ [ '--evaluator', 'first' ], [ '--required-only' ] ] )( 'rejects %s with --save', async ( ...filter ) => {
+      const { default: WorkflowTest } = await import( './test.js' );
+      await expect( Parser.parse( [ 'simple', '--save', ...filter ], {
+        flags: WorkflowTest.flags,
+        args: WorkflowTest.args
+      } ) ).rejects.toThrow( /cannot also be provided/ );
+    } );
   } );
 
   describe( 'run()', () => {
-    const createCommand = async ( jsonEnabled: boolean ) => {
+    const createCommand = async ( jsonEnabled: boolean, selectionFlags: { evaluator?: string[]; 'required-only'?: boolean } = {} ) => {
       const WorkflowTest = ( await import( './test.js' ) ).default;
       const { postWorkflowRun } = await import( '#api/generated/api.js' );
 
@@ -80,11 +99,38 @@ describe( 'workflow test command', () => {
       ( cmd as any ).jsonEnabled = vi.fn().mockReturnValue( jsonEnabled );
       ( cmd as any ).parse = vi.fn().mockResolvedValue( {
         args: { workflowName: 'simple' },
-        flags: { cached: true, save: false, dataset: undefined }
+        flags: { cached: true, save: false, dataset: undefined, ...selectionFlags }
       } );
 
       return { cmd, postWorkflowRun: vi.mocked( postWorkflowRun ) };
     };
+
+    it( 'sends evaluator selectors with the cached datasets', async () => {
+      const { fetchWorkflowCatalog } = await import( '#api/workflow_catalog.js' );
+      vi.mocked( fetchWorkflowCatalog ).mockResolvedValue( [ {
+        name: getEvalWorkflowName( 'simple' ),
+        inputSchema: { properties: { evaluators: { type: 'array' }, criticality: { type: 'string' } } }
+      } ] );
+      const { cmd, postWorkflowRun } = await createCommand( false, { evaluator: [ 'first', 'last' ], 'required-only': true } );
+      postWorkflowRun.mockResolvedValue( { data: { output: passingOutput } } as any );
+
+      await cmd.run();
+
+      expect( postWorkflowRun ).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining( {
+          workflowName: getEvalWorkflowName( 'simple' ),
+          input: { datasets: expect.any( Array ), evaluators: [ 'first', 'last' ], criticality: 'required' }
+        } ),
+        expect.anything()
+      );
+    } );
+
+    it( 'fails before running any workflow when the catalog does not support evaluator filters', async () => {
+      const { cmd, postWorkflowRun } = await createCommand( false, { 'required-only': true } );
+
+      await expect( cmd.run() ).rejects.toThrow( /does not advertise evaluator filters/ );
+      expect( postWorkflowRun ).not.toHaveBeenCalled();
+    } );
 
     it( 'sets a non-zero exit code and returns the eval output when a case fails', async () => {
       const { cmd, postWorkflowRun } = await createCommand( false );

@@ -117,6 +117,12 @@ The `output workflow test` command runs your eval workflow against [datasets](/e
 # Run evals using cached output (no workflow re-execution)
 output workflow test blog_generator --cached
 
+# Use cached output and run required evaluators only
+output workflow test blog_generator --cached --required-only
+
+# Use cached output and run specific evaluators by their registered names
+output workflow test blog_generator --cached --evaluator evaluate_quality --evaluator evaluate_topic
+
 # Run evals with fresh workflow execution and save results
 output workflow test blog_generator --save
 
@@ -130,10 +136,14 @@ output workflow test blog_generator --dataset happy_path,edge_case
 |------|---------|-------------|
 | `--cached` | `false` | Use cached output from `last_output` in datasets, skip workflow execution |
 | `--save` | `false` | Run workflow fresh and save output/eval results back to dataset files |
+| `--evaluator <name>` | — | Select a registered evaluator name. Repeat to select more than one |
+| `--required-only` | `false` | Select evaluators with required criticality |
 | `--dataset` | all | Comma-separated list of dataset names to run |
 | `--format` | `text` | Output format (`text` or `json`) |
 
 Use `--cached` during development when iterating on evaluators — it's fast because it skips the workflow entirely. Use `--save` when you want to capture fresh output and eval results.
+
+Evaluator filters are available with the default `evalWorkflow()` runner. Combining the flags runs the selected named evaluators that are also required. Filtered runs report the selected evaluators and cannot be combined with `--save`.
 
 <Note>
 Nested workflow folders work without any extra setup. `output workflow test content_writing_style_anchor` resolves datasets by the workflow's registered name — `src/workflows/content/writing/style_anchor/tests/datasets/` — and `output workflow dataset generate` writes new datasets to that same folder. Keep the worker running so the CLI can map the registered name to its folder; flat layouts resolve offline exactly as before.

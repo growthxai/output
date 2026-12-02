@@ -2,7 +2,7 @@ import { loadActivities } from './loader/activities.js';
 import { loadWorkflows } from './loader/workflows.js';
 import { loadHooks } from './loader/hooks.js';
 import { hashSourceCode } from './loader/tools.js';
-import { createCatalog } from './catalog_workflow/index.js';
+import { createCatalog, hashCatalog } from './catalog_workflow/index.js';
 import { init as initTracing } from '#tracing';
 import { bundleWorkflows } from './bundle.js';
 import { createChildLogger } from '#logger';
@@ -78,8 +78,8 @@ const execute = async () => {
   log.info( 'Creating workflows catalog...' );
   const catalog = run( () => createCatalog( { workflows, activities } ) );
 
-  log.info( 'Computing catalog source code hash...' );
-  const catalogHash = await run( () => hashSourceCode( callerDir ) );
+  log.info( 'Computing catalog hash...' );
+  const catalogHash = await run( async () => hashCatalog( catalog, await hashSourceCode( callerDir ) ) );
 
   if ( buildOnly ) {
     return;
