@@ -33,6 +33,7 @@ describe( 'llm/judge', () => {
 
       expect( result ).toBeInstanceOf( ResultClass );
       expect( result ).toMatchObject( { value, confidence: 0.9, reasoning: output.reasoning } );
+      expect( result ).not.toHaveProperty( 'data' );
       expect( mocks.generateText ).toHaveBeenCalledWith( {
         prompt: 'judge@v1',
         variables: { topic: 'AI' },
@@ -50,14 +51,17 @@ describe( 'llm/judge', () => {
       expect( schema.safeParse( { reasoning: output.reasoning } ).success ).toBe( false );
     } );
 
-    it( 'uses the custom schema when given', async () => {
-      const schema = z.looseObject( { reasoning: z.string() } );
-      mocks.generateText.mockResolvedValue( { output: { ...output, extra: 'x' } } );
+    it( 'returns the parsed custom schema alongside the evaluation result', async () => {
+      const schema = z.looseObject( { findings: z.array( z.object( { item: z.string() } ) ) } );
+      const parsed = schema.parse( { ...output, findings: [ { item: 'first' } ] } );
+      mocks.generateText.mockResolvedValue( { output: parsed } );
 
       const result = await judge( { prompt: 'judge@v1', schema } );
 
       expect( mocks.outputObject ).toHaveBeenCalledWith( { schema } );
+      expect( result ).toBeInstanceOf( ResultClass );
       expect( result.value ).toEqual( value );
+      expect( result.data ).toEqual( parsed );
     } );
   } );
 
