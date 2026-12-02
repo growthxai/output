@@ -31,7 +31,14 @@ export const BusEventType = {
   ACTIVITY_START: 'activity:start',
 
   WORKER_ERROR: 'worker:error',
-  WORKER_LOG: 'worker:log'
+  WORKER_LOG: 'worker:log',
+
+  HTTP_REQUEST: 'http:request',
+  HTTP_COST: 'http:cost',
+
+  LLM_REQUEST: 'llm:request',
+  LLM_METERING: 'llm:metering',
+  LLM_COST_LEGACY: 'llm:cost'
 };
 
 export const WorkflowSpecialOutput = {

@@ -1,5 +1,6 @@
 import { extractSources } from './sources.js';
 import { serializeImagesFromResponse } from './image.js';
+import { serializeResponse } from './response_serializer.js';
 import { addEventActionWithContext, EventAction } from '#tracing';
 import { mapAiError } from './error_handler.js';
 import { isPromise } from 'node:util/types';
@@ -7,6 +8,10 @@ import { FatalError } from '#errors';
 import { Logger } from '#runtime_logger';
 import { Metering } from './metering.js';
 import { randomBytes } from 'node:crypto';
+import { stepEventBus } from '#bus';
+import { BusEventType } from '#consts';
+import { serializeError } from '#helpers/error_serializer';
+import { clone } from '#helpers/object';
 
 /** Creates a proxy of the AI SDK response and attach virtual getters to it based on an object map */
 const createResponseProxy = ( { response, properties } ) => new Proxy( response, {
@@ -38,6 +43,30 @@ const handleResponseError = ( { traceId, error: cause } ) => {
   const error = new FatalError( 'AI SDK response handling failed.', { cause } );
   addEventActionWithContext( EventAction.ERROR, { id: traceId, details: error } );
   return error;
+};
+
+const emitSuccessEvent = ( { callId, operation, prompt, response, startedAt, attributes } ) => {
+  stepEventBus.emit( BusEventType.LLM_REQUEST, () => ( {
+    callId,
+    operation,
+    prompt: clone( prompt ),
+    response: serializeResponse( response ),
+    outcome: 'success',
+    attributes,
+    durationMs: Date.now() - startedAt
+  } ) );
+};
+
+const emitErrorEvent = ( { callId, operation, prompt, error, startedAt, attributes } ) => {
+  stepEventBus.emit( BusEventType.LLM_REQUEST, () => ( {
+    callId,
+    operation,
+    prompt: clone( prompt ),
+    error: serializeError( error ),
+    outcome: 'error',
+    attributes,
+    durationMs: Date.now() - startedAt
+  } ) );
 };
 
 /** Invokes an async function, wrapped in a try/catch, return { result, error } */
@@ -79,11 +108,13 @@ export const wrapTextGeneration = async ( { name, prompt, toolIdsByName, fn } ) 
 
   const onStepEndHook = metering.recordStep;
 
+  const startedAt = Date.now();
   const { result: response, error } = await inlineTryAsync( () => fn( { onStepEndHook } ) );
 
-  metering.bill( response );
+  const attributes = metering.bill( response );
 
   if ( error ) {
+    emitErrorEvent( { callId: traceId, operation: name, prompt, error, startedAt, attributes } );
     throw handleAiSdkError( { traceId, error } );
   }
 
@@ -95,9 +126,11 @@ export const wrapTextGeneration = async ( { name, prompt, toolIdsByName, fn } ) 
     // Create proxy first, as this could theoretically fail
     const responseProxy = createResponseProxy( { response, properties: { cost: metering.attributes.cost, sources, result } } );
     addEventActionWithContext( EventAction.END, { id: traceId, details: { result, usage, providerMetadata, sources } } );
+    emitSuccessEvent( { callId: traceId, operation: name, prompt, response, startedAt, attributes } );
 
     return responseProxy;
   } catch ( error ) {
+    emitErrorEvent( { callId: traceId, operation: name, prompt, error, startedAt, attributes } );
     throw handleResponseError( { traceId, error } );
   }
 };
@@ -122,13 +155,15 @@ export const wrapImageGeneration = async ( { name, prompt, fn } ) => {
 
   const metering = new Metering( { traceId, prompt } );
 
+  const startedAt = Date.now();
   const { result: response, error } = await inlineTryAsync( fn );
 
   if ( error ) {
+    emitErrorEvent( { callId: traceId, operation: name, prompt, error, startedAt } );
     throw handleAiSdkError( { traceId, error } );
   }
 
-  metering.bill( response );
+  const attributes = metering.bill( response );
 
   try {
     const { usage, image: result, providerMetadata } = response;
@@ -138,8 +173,12 @@ export const wrapImageGeneration = async ( { name, prompt, fn } ) => {
     const responseProxy = createResponseProxy( { response, properties: { cost: metering.attributes.cost, result } } );
 
     addEventActionWithContext( EventAction.END, { id: traceId, details: { result: serializeImages, usage, providerMetadata } } );
+
+    emitSuccessEvent( { callId: traceId, operation: name, prompt, response, startedAt, attributes } );
+
     return responseProxy;
   } catch ( error ) {
+    emitErrorEvent( { callId: traceId, operation: name, prompt, error, startedAt, attributes } );
     throw handleResponseError( { traceId, error } );
   }
 };
@@ -195,9 +234,28 @@ export const wrapStream = ( { name, prompt, toolIdsByName, abortSignal, fn } ) =
   const traceId = startTrace( { name, prompt } );
   const metering = new Metering( { traceId, prompt, toolIdsByName } );
 
+  const state = {
+    startedAt: Date.now(),
+    attributes: null,
+    requestEventEmitted: false
+  };
+
+  const emitRequestEventOnce = ( { error, response } ) => {
+    if ( !state.requestEventEmitted ) {
+      state.requestEventEmitted = true;
+      const { startedAt, attributes } = state;
+      if ( error ) {
+        emitErrorEvent( { callId: traceId, operation: name, prompt, error, startedAt, attributes } );
+      } else {
+        emitSuccessEvent( { callId: traceId, operation: name, prompt, response, startedAt, attributes } );
+      }
+    }
+  };
+
   const handleAbort = () => {
     const error = abortSignal?.reason instanceof Error ? abortSignal.reason : new Error( 'Streaming aborted.', { cause: abortSignal?.reason } );
     handleAiSdkError( { traceId, error } );
+    emitRequestEventOnce( { error } );
   };
 
   if ( abortSignal ) {
@@ -214,17 +272,19 @@ export const wrapStream = ( { name, prompt, toolIdsByName, abortSignal, fn } ) =
   const onAbortHook = () => {
     removeAbortListener();
 
-    metering.bill();
+    state.attributes = metering.bill();
     // abortion was caused by timeout and not signal
     if ( !abortSignal?.aborted ) {
-      handleAiSdkError( { traceId, error: new Error( 'Streaming timed out.' ) } );
+      const error = new Error( 'Streaming timed out.' );
+      handleAiSdkError( { traceId, error } );
+      emitRequestEventOnce( { error } );
     }
   };
 
   const onEndHook = ( response, callback ) => {
     removeAbortListener();
 
-    metering.bill( response );
+    state.attributes = metering.bill( response );
 
     try {
       const { text: result, finalStep, usage } = response;
@@ -234,29 +294,37 @@ export const wrapStream = ( { name, prompt, toolIdsByName, abortSignal, fn } ) =
       const proxyResponse = createResponseProxy( { response, properties: { cost: metering.attributes.cost, sources, result } } );
       addEventActionWithContext( EventAction.END, { id: traceId, details: { result, usage, providerMetadata, sources } } );
 
+      emitRequestEventOnce( { response } );
+
       fireCallback( callback, [ proxyResponse ], 'onEnd' );
     } catch ( error ) {
       Logger.error( 'AI SDK response handling failed', { namespace: 'LLM', error: error?.message || String( error ) } );
       handleResponseError( { traceId, error } );
+      emitRequestEventOnce( { error } );
     }
   };
 
   const onErrorHook = ( event, callback ) => {
     removeAbortListener();
-    metering.bill();
+    state.attributes = metering.bill();
 
     const error = event?.error instanceof Error ? event.error : new Error( 'Streaming failed.', { cause: event?.error } );
     const mappedError = handleAiSdkError( { traceId, error } );
+    emitRequestEventOnce( { error } );
     fireCallback( callback, [ mappedError ], 'onError' );
   };
 
   const handleStreamError = error => {
     removeAbortListener();
+    emitRequestEventOnce( { error } );
     return handleAiSdkError( { traceId, error } );
   };
 
   const addStreamOutputErrorHandler = stream => {
-    stream.output?.catch( error => handleAiSdkError( { traceId, error } ) );
+    stream.output?.catch( error => {
+      emitRequestEventOnce( { error } );
+      return handleAiSdkError( { traceId, error } );
+    } );
     return stream;
   };
 

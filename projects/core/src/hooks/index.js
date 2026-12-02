@@ -1,4 +1,4 @@
-import { mainEventBus, stepEventBus } from '#bus';
+import { mainEventBus, stepEventBus, userEventBus } from '#bus';
 import { BusEventType } from '#consts';
 import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
@@ -22,7 +22,9 @@ const callHookCb = ( fn, args, hookName ) => {
   return promise;
 };
 
-// General Life-cycle
+const bindEvent = ( bus, name, hookName ) => cb => bus.on( name, p => callHookCb( cb, p, hookName ) );
+
+// General onError hook
 // --------------------------------------
 const onError = cb => {
   mainEventBus.on( BusEventType.ACTIVITY_ERROR, async payload =>
@@ -35,30 +37,57 @@ const onError = cb => {
 
 // Workflow Life-cycle
 // --------------------------------------
-const onWorkflowStart = cb => mainEventBus.on( BusEventType.WORKFLOW_START, payload => callHookCb( cb, payload, 'onWorkflowStart' ) );
-const onWorkflowEnd = cb => mainEventBus.on( BusEventType.WORKFLOW_END, payload => callHookCb( cb, payload, 'onWorkflowEnd' ) );
-const onWorkflowError = cb => mainEventBus.on( BusEventType.WORKFLOW_ERROR, payload => callHookCb( cb, payload, 'onWorkflowError' ) );
+const onWorkflowStart = bindEvent( mainEventBus, BusEventType.WORKFLOW_START, 'onWorkflowStart' );
+const onWorkflowEnd = bindEvent( mainEventBus, BusEventType.WORKFLOW_END, 'onWorkflowEnd' );
+const onWorkflowError = bindEvent( mainEventBus, BusEventType.WORKFLOW_ERROR, 'onWorkflowError' );
 
 // Activity Life-cycle
 // --------------------------------------
-const onActivityStart = cb => mainEventBus.on( BusEventType.ACTIVITY_START, fields => callHookCb( cb, fields, 'onActivityStart' ) );
-const onActivityEnd = cb => mainEventBus.on( BusEventType.ACTIVITY_END, fields => callHookCb( cb, fields, 'onActivityEnd' ) );
-const onActivityError = cb => mainEventBus.on( BusEventType.ACTIVITY_ERROR, fields => callHookCb( cb, fields, 'onActivityError' ) );
+const onActivityStart = bindEvent( mainEventBus, BusEventType.ACTIVITY_START, 'onActivityStart' );
+const onActivityEnd = bindEvent( mainEventBus, BusEventType.ACTIVITY_END, 'onActivityEnd' );
+const onActivityError = bindEvent( mainEventBus, BusEventType.ACTIVITY_ERROR, 'onActivityError' );
+
+// In Activity Events
+// --------------------------------------
+const onHttpRequest = bindEvent( stepEventBus, BusEventType.HTTP_REQUEST, 'onHttpRequest' );
+const onHttpCost = bindEvent( stepEventBus, BusEventType.HTTP_COST, 'onHttpCost' );
+const onLLMRequest = bindEvent( stepEventBus, BusEventType.LLM_REQUEST, 'onLLMRequest' );
+const onLLMMetering = bindEvent( stepEventBus, BusEventType.LLM_METERING, 'onLLMMetering' );
 
 // Generic Events
 // --------------------------------------
+
+// Print the message to announce the deprecation of a string .on() event in favor of a named event .onX()
+const printDeprecationNote = ( old, neW, breaking = false ) =>
+  log.warn( `[DEPRECATED] Hook .on( '${old}' ) is deprecated. Use .${neW}() instead.${breaking ? ' Payload changed.' : ''}` );
+
 /** Listen to both sdk and custom events */
 const on = ( eventName, cb ) => {
-  stepEventBus.on( `sdk:${eventName}`, payload => callHookCb( cb, payload, eventName ) );
-  stepEventBus.on( `usr:${eventName}`, payload => callHookCb( cb, payload, eventName ) );
+  // @DEPRECATED, The old string named events are being phased out
+  if ( eventName === 'http:request' ) {
+    printDeprecationNote( 'http:request', 'onHttpRequest' );
+    stepEventBus.on( BusEventType.HTTP_REQUEST, payload => callHookCb( cb, payload, eventName ) );
+  } else if ( eventName === 'cost:http:request' ) {
+    printDeprecationNote( 'cost:http:request', 'onHttpCost' );
+    stepEventBus.on( BusEventType.HTTP_COST, payload => callHookCb( cb, payload, eventName ) );
+  } else if ( eventName === 'llm:generation:metering' ) {
+    printDeprecationNote( 'llm:generation:metering', 'onLLMMetering' );
+    stepEventBus.on( BusEventType.LLM_METERING, payload => callHookCb( cb, payload, eventName ) );
+  } else if ( eventName === 'cost:llm:request' ) {
+    printDeprecationNote( 'cost:llm:request', 'onLLMMetering', true );
+    stepEventBus.on( BusEventType.LLM_COST_LEGACY, payload => callHookCb( cb, payload, eventName ) );
+  } else {
+    userEventBus.on( `usr:${eventName}`, payload => callHookCb( cb, payload, eventName ) );
+  }
 };
 
 /**
- * Emits a custom event
+ * Emits a custom event.
+ * `payload` may be a value or a factory `() => value`; the factory runs only when someone is listening.
  * @param {string} eventName
- * @param {any} payload
+ * @param {unknown | function(): unknown} [payload]
  */
-const emit = ( eventName, payload ) => stepEventBus.emit( `usr:${eventName}`, payload );
+const emit = ( eventName, payload ) => userEventBus.emit( `usr:${eventName}`, payload );
 
 export {
   emit,
@@ -69,5 +98,9 @@ export {
   onError,
   onWorkflowEnd,
   onWorkflowError,
-  onWorkflowStart
+  onWorkflowStart,
+  onHttpRequest,
+  onHttpCost,
+  onLLMRequest,
+  onLLMMetering
 };

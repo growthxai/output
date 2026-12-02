@@ -122,7 +122,7 @@ Register handlers in hook files that the worker loads at startup (list paths und
 
 **Keep handlers fast.** Every handler is tracked while it runs, and a [shutdown](#shutdown) awaits all the pending ones together under a single `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` budget. There is no opt-out, so one handler awaiting a slow network call spends the allowance every other pending handler needs, and they can all be dropped together. Write to stdout or an in-process buffer and let your log pipeline or a sidecar ship the data. If a handler genuinely has to await remote I/O, batch it and raise `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` along with your platform's shutdown window.
 
-Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — and an **`eventDate`**, the millisecond epoch timestamp for when the event was emitted. Use `eventId` as a stable per-emit idempotency key for downstream dedup (webhook retry handling, ClickHouse `ReplacingMergeTree`, audit logs, etc.). Distinct emits — including `http:request` and `cost:http:request` for the same fetch — receive distinct `eventId`s.
+Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — and an **`eventDate`**, the millisecond epoch timestamp for when the event was emitted. Use `eventId` as a stable per-emit idempotency key for downstream dedup (webhook retry handling, ClickHouse `ReplacingMergeTree`, audit logs, etc.). Distinct emits — including the `onHttpRequest` and `onHttpCost` events for the same fetch — receive distinct `eventId`s.
 
 | Function | When it runs | Payload |
 |----------|--------------|---------|
@@ -133,7 +133,20 @@ Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — 
 | `onActivityStart` | An Output activity starts, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind` |
 | `onActivityEnd` | An Output activity completes successfully, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind` |
 | `onActivityError` | An Output activity fails, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind`, `error` |
-| `on(eventName, handler)` | SDK and custom events | An envelope containing `eventId`, `eventDate`, and your original value under `payload`; activity context fields are included when available |
+| `onHttpRequest` | A request made with `@outputai/core/http` ends, on success, error status, or network failure | Envelope with `HttpRequestEvent` under `payload`. See [HTTP - Request Events](/packages/core/http#request-events) |
+| `onHttpCost` | A cost is attached to a request with `addRequestCost` | Envelope with `HttpRequestCostEvent` under `payload`. See [Cost Events - HTTP](/costs/cost-events#http-request-cost) |
+| `onLLMRequest` | An LLM call made with `@outputai/core/llm` ends, on success or error | Envelope with `LLMRequestEvent` under `payload` (may include PII in the prompt and response; redact before logging or sending off-box). See [LLM - Request events](/packages/core/llm#llm-request-events) |
+| `onLLMMetering` | An LLM call made with `@outputai/core/llm` is billed | Envelope with `LLMGenerationMeteringEvent` under `payload`. See [Cost Events - LLM](/costs/cost-events#llm-generation-metering) |
+| `on(eventName, handler)` | Custom events published with `emit()` | An envelope containing `eventId`, `eventDate`, and your original value under `payload`; activity context fields are included when available |
+
+<Warning>
+Listening to SDK events by name with `on()` is deprecated and logs a warning when the handler is registered. Use the named hooks instead:
+
+- `on('http:request')` - use `onHttpRequest()`. Same payload.
+- `on('cost:http:request')` - use `onHttpCost()`. Same payload.
+- `on('llm:generation:metering')` - use `onLLMMetering()`. Same payload.
+- `on('cost:llm:request')` - use `onLLMMetering()`. The payload changes from the legacy `LLMUsageEvent` to `LLMGenerationMeteringEvent`; see [Legacy LLM request cost](/costs/cost-events#legacy-llm-request-cost).
+</Warning>
 
 **Context objects on hook payloads**
 
@@ -143,7 +156,7 @@ Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — 
 
 **SDK and custom event envelopes**
 
-Events received with `on(eventName, handler)` keep framework context separate from event-specific data:
+Events received with `onHttpRequest`, `onHttpCost`, `onLLMRequest`, `onLLMMetering`, and `on(eventName, handler)` keep framework context separate from event-specific data:
 
 ```typescript
 {
@@ -156,7 +169,19 @@ Events received with `on(eventName, handler)` keep framework context separate fr
 }
 ```
 
-Use `emit(eventName, payload)` from a step or evaluator to publish a custom event. The payload is optional and can be any JavaScript value.
+Use `emit(eventName, payload)` from a step or evaluator to publish a custom event. The payload is optional and can be any JavaScript value, but a function is always consumed as a factory (see below) rather than delivered as the payload. Prefer plain objects so handlers get a stable, serializable shape.
+
+Do not emit the reserved SDK names `http:request`, `cost:http:request`, `llm:generation:metering`, or `cost:llm:request`. `emit()` always publishes on the custom event bus, while `on()` for those names listens on the SDK bus, so a custom emit of those names is never received. Use a different name for your own events.
+
+To avoid building an expensive payload when nobody is listening, pass a factory. The factory runs only if at least one `on()` handler is registered for that name; handlers still receive the resolved value under `payload`.
+
+```typescript
+emit('report:ready', () => ({
+  reportId: 'report-123',
+  // Built only when a listener exists
+  body: buildLargeReport()
+}));
+```
 
 If you call `emit()` outside a step or evaluator (and therefore outside an activity context), the event still includes `eventId`, `eventDate`, and `payload`, but it does not include `activityInfo`, `workflowDetails`, or `outputActivityKind`.
 
@@ -182,7 +207,9 @@ on<{ companyId: string; domain: string }>('company:enriched', ({ eventId, workfl
 });
 ```
 
-SDK events use the same envelope. For example, `http:request` stores its request fields under `payload`, while `eventId` and activity context remain at the top level.
+SDK events use the same envelope. For example, `onHttpRequest` receives the request fields under `payload`, while `eventId` and activity context remain at the top level.
+
+Handlers of the same event share one payload object, so treat it as read-only.
 
 ```typescript
 type WorkflowDetails = {
@@ -309,7 +336,7 @@ The worker also resolves `credential:<path>` values in environment variables at 
 
 ## HTTP Clients
 
-The `@outputai/core/http` subpath provides traced HTTP clients for steps and other worker-side code. Requests are recorded in the trace and emit `http:request` events:
+The `@outputai/core/http` subpath provides traced HTTP clients for steps and other worker-side code. Requests are recorded in the trace and emit `onHttpRequest` hook events:
 
 ```typescript
 import { createKyClient } from '@outputai/core/http';
@@ -321,7 +348,7 @@ It also exports `outputFetch`, a traced drop-in for `fetch`, and `addRequestCost
 
 ## LLM
 
-The `@outputai/core/llm` subpath calls LLMs from steps and evaluators using [prompt files](/prompts). Generations are recorded in the trace with their usage and cost, and emit `llm:generation:metering` events:
+The `@outputai/core/llm` subpath calls LLMs from steps and evaluators using [prompt files](/prompts). Generations are recorded in the trace with their usage and cost, and emit `onLLMRequest` and `onLLMMetering` hook events:
 
 ```typescript
 import { generateText } from '@outputai/core/llm';

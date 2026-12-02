@@ -175,7 +175,7 @@ src/
 | `output-dev-upgrade-prompt-models` | Bulk-upgrade `model:` fields across `.prompt` files |
 | `output-dev-scenario-file` | Test input JSON files |
 | `output-dev-http-client-create` | Shared HTTP API client patterns |
-| `output-dev-cost-hooks` | Subscribe to cost events (`cost:http:request`, `llm:generation:metering`) for observability |
+| `output-dev-cost-hooks` | Subscribe to cost events (`onHttpCost`, `onLLMMetering`) for observability |
 | `output-dev-skill-file` | Author `.md` skill files for the framework's lazy-loaded instructions |
 | `output-dev-create-skeleton` | Generate workflow skeleton |
 

@@ -8,7 +8,13 @@ import type {
   ModelMessage,
   StreamTextOnChunkCallback,
   GenerateTextOnEndCallback,
-  StreamTextOnErrorCallback
+  StreamTextOnErrorCallback,
+  CallWarning,
+  FinishReason,
+  ImageModelProviderMetadata,
+  ImageModelUsage,
+  LanguageModelUsage,
+  ProviderMetadata
 } from 'ai';
 import type { Output as AIOutputNamespace } from 'ai';
 import type { z } from 'zod';
@@ -400,7 +406,7 @@ export interface LLMUsageEventItem {
 /**
  * Legacy `cost:llm:request` event payload.
  *
- * @deprecated Use the normalized `LLMGenerationUsage` and `LLMGenerationCost` payloads from the LLM generation metering event.
+ * @deprecated Use `onLLMMetering()` from `@outputai/core/hooks`, which carries the normalized `LLMGenerationUsage` and `LLMGenerationCost`.
  */
 export interface LLMUsageEvent {
   type: 'llm:usage';
@@ -453,10 +459,65 @@ export interface LLMGenerationCost extends BaseAttribute {
   items: LLMGenerationCostItem[];
 }
 
-/** Payload emitted by the `llm:generation:metering` event. */
+/** Payload received by `onLLMMetering()` handlers. */
 export interface LLMGenerationMeteringEvent {
+  /** Id of the call, shared with the `onLLMRequest()` event of the same call. */
+  callId: string;
   usage: LLMGenerationUsage;
   cost: LLMGenerationCost | null;
+}
+
+/** An error serialized to a plain object. Keeps `name`, `message`, `stack`, `cause` and other diagnostic fields; drops credentials, headers and request/response objects. */
+export type LLMRequestEventError = { name?: string; message?: string; [key: string]: unknown };
+
+/** One step of a text call, as carried by the `onLLMRequest()` event. Dates are ISO strings. */
+export interface LLMRequestEventStep {
+  stepNumber: number;
+  model: { provider: string; modelId: string };
+  /** Content parts as the AI SDK reports them, except `file` and `reasoning-file` parts, whose `file` is reduced to `{ size, mediaType }`. */
+  content: unknown[];
+  finishReason: FinishReason;
+  usage: LanguageModelUsage;
+  warnings: CallWarning[];
+  providerMetadata?: ProviderMetadata;
+  response: { id?: string; timestamp?: string };
+}
+
+/** Response of a text call (text, stream and Agent operations), as carried by the `onLLMRequest()` event. */
+export interface LLMRequestEventTextResponse {
+  steps: LLMRequestEventStep[];
+  /** The parsed output, present only when it differs from the text of the last step, which happens with structured output. */
+  output?: unknown;
+}
+
+/** Response of an image call, as carried by the `onLLMRequest()` event. Dates are ISO strings. */
+export interface LLMRequestEventImageResponse {
+  images: Array<{ size: number | null; mediaType: string }>;
+  usage: ImageModelUsage;
+  warnings: CallWarning[];
+  providerMetadata: ImageModelProviderMetadata;
+  responses: Array<{ modelId: string; timestamp: string }>;
+}
+
+/** Payload received by `onLLMRequest()` handlers: one event per LLM call, on success or error. */
+export interface LLMRequestEvent {
+  /** Id of the call, shared with the `onLLMMetering()` event of the same call. */
+  callId: string;
+  /** The function that made the call. */
+  operation:
+    'generateText' | 'generateTextWithStreaming' | 'streamText' | 'generateImage' |
+    'Agent.generate' | 'Agent.generateWithStreaming' | 'Agent.stream';
+  /** A copy of the prompt the call was made with. */
+  prompt: Prompt;
+  outcome: 'success' | 'error';
+  /** Present on success. `null` when the response could not be serialized. */
+  response?: LLMRequestEventTextResponse | LLMRequestEventImageResponse | null;
+  /** Present on error. */
+  error?: LLMRequestEventError;
+  /** Usage and cost billed for the call. Absent or `null` when nothing was billed, for example when the call failed before the model answered. */
+  attributes?: { cost: LLMGenerationCost | null; usage: LLMGenerationUsage | null } | null;
+  /** Milliseconds from the start of the call until the event. */
+  durationMs: number;
 }
 
 /**

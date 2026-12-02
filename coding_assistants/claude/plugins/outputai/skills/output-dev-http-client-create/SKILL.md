@@ -516,7 +516,7 @@ The constant above is a placeholder — `config/costs.yml` (see `output-dev-work
 - Never `throw` from an `afterResponse` cost hook — a throw there fails the request itself. Wrap body parsing in `try/catch` and silently skip on parse failure.
 - The hook fires once per attempt, including retries — skip `!response.ok` attempts unless you know the API bills failed requests too (the framework itself does count a recorded cost event "regardless of HTTP status" once one exists — the event is proof of a charge). When in doubt, check the provider's billing docs before adding the guard.
 - Only do this for paid third-party APIs. Free or internal services don't need it.
-- Skip this pattern for LLM providers — those costs are computed automatically from token usage via `llm:generation:metering`. `addRequestCost` is for non-LLM HTTP calls only.
+- Skip this pattern for LLM providers — those costs are computed automatically from token usage and reported through `onLLMMetering`. `addRequestCost` is for non-LLM HTTP calls only.
 - To consume these costs elsewhere (forward to your own observability system, log them, alert on them), see `output-dev-cost-hooks`.
 
 ## Best Practices
@@ -618,6 +618,6 @@ export interface ServiceResponse {
 - `output-dev-evaluator-function` - Using clients in evaluators
 - `output-dev-folder-structure` - Understanding project layout
 - `output-dev-credentials` - Encrypted secrets management
-- `output-dev-cost-hooks` - Subscribing to cost events (`cost:http:request`, `llm:generation:metering`) for observability
+- `output-dev-cost-hooks` - Subscribing to cost events (`onHttpCost`, `onLLMMetering`) for observability
 - `output-error-http-client` - Troubleshooting HTTP issues
 - `output-error-try-catch` - Proper error handling patterns

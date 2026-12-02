@@ -4,7 +4,8 @@ import { Storage } from '#async_storage';
 import { createWorkflowDetails } from '#helpers/temporal_context';
 import { sinks } from '../worker/sinks.js';
 import { headersToObject, memoToHeaders } from '../worker/interceptors/headers.js';
-import { on, onWorkflowStart } from './index.js';
+import { BusEventType } from '#consts';
+import { onLLMMetering, onWorkflowStart } from './index.js';
 import { pendingHooks } from './pending_hooks.js';
 
 const workflowInfo = {
@@ -49,10 +50,10 @@ describe( 'hooks receive workflowDetails.searchAttributes', () => {
 
   it( 'delivers them to event hooks emitted inside activities, from round-tripped headers', async () => {
     const handler = vi.fn();
-    on( 'llm:generation:metering', handler );
+    onLLMMetering( handler );
 
     const { workflowDetails } = headersToObject( memoToHeaders( { workflowDetails: createWorkflowDetails( workflowInfo ) } ) );
-    Storage.runWithContext( () => stepEventBus.emit( 'sdk:llm:generation:metering', { cost: 1 } ), { workflowDetails } );
+    Storage.runWithContext( () => stepEventBus.emit( BusEventType.LLM_METERING, { cost: 1 } ), { workflowDetails } );
     await flushHooks();
 
     expect( handler ).toHaveBeenCalledOnce();

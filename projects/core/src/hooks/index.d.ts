@@ -1,4 +1,6 @@
 import type { Info } from '@temporalio/activity';
+import type { HttpRequestCostEvent, HttpRequestEvent } from '../http/index.js';
+import type { LLMGenerationMeteringEvent, LLMRequestEvent } from '../llm/index.js';
 
 export interface WorkflowDetails {
   /**
@@ -185,11 +187,74 @@ export type ErrorHookPayload =
   } );
 
 /**
+ * Common hook payload fields for events that can be emitted inside or outside an activity.
+ * The activity fields are present only when the event was emitted from an activity.
+ */
+export interface OptionalActivityPayloadBase extends HookPayloadBase {
+  /** Information about the current workflow execution, when emitted from an activity. */
+  workflowDetails?: WorkflowDetails;
+  /** Temporal's activityInfo(), when emitted from an activity. */
+  activityInfo?: Info;
+  /** Output component kind, when emitted from an activity. */
+  outputActivityKind?: string;
+}
+
+/**
+ * Payload passed to the onHttpRequest() handler after an HTTP request.
+ */
+export interface HttpRequestHookPayload extends OptionalActivityPayloadBase {
+  /** The request event */
+  payload: HttpRequestEvent;
+}
+
+/**
+ * Payload passed to the onHttpCost() handler when a cost is attached to an HTTP request.
+ */
+export interface HttpCostHookPayload extends OptionalActivityPayloadBase {
+  /** The request cost event */
+  payload: HttpRequestCostEvent;
+}
+
+/**
+ * Payload passed to the onLLMRequest() handler after an LLM call.
+ */
+export interface LLMRequestHookPayload extends OptionalActivityPayloadBase {
+  /** The LLM call event */
+  payload: LLMRequestEvent;
+}
+
+/**
+ * Payload passed to the onLLMMetering() handler when an LLM call is billed.
+ */
+export interface LLMMeteringHookPayload extends OptionalActivityPayloadBase {
+  /** The usage and cost event */
+  payload: LLMGenerationMeteringEvent;
+}
+
+/** Framework metadata, optional activity context, and the emitted payload. */
+export interface ExternalHookPayload<TPayload = unknown> extends OptionalActivityPayloadBase {
+  /** The emitted payload */
+  payload: TPayload | undefined;
+}
+
+/**
+ * ============================================================
+ * Error
+ * ============================================================
+ */
+
+/**
  * Register a handler to be invoked on workflow, activity or runtime errors.
  *
  * @param handler - Function called with the error payload.
  */
 export declare function onError( handler: ( payload: ErrorHookPayload ) => void ): void;
+
+/**
+ * ============================================================
+ * Workflow Life-cycle
+ * ============================================================
+ */
 
 /**
  * Register a handler to be invoked when a workflow run starts.
@@ -219,6 +284,12 @@ export declare function onWorkflowEnd( handler: ( payload: WorkflowEndHookPayloa
 export declare function onWorkflowError( handler: ( payload: WorkflowErrorHookPayload ) => void ): void;
 
 /**
+ * ============================================================
+ * Activity Life-cycle
+ * ============================================================
+ */
+
+/**
  * Register a handler to be invoked when an activity starts.
  *
  * @param handler - Function called with the activity start payload.
@@ -239,31 +310,66 @@ export declare function onActivityEnd( handler: ( payload: ActivityEndHookPayloa
  */
 export declare function onActivityError( handler: ( payload: ActivityErrorHookPayload ) => void ): void;
 
-/** Framework metadata, optional activity context, and the emitted payload. */
-export type ExternalHookPayload<TPayload = unknown> = HookPayloadBase & {
-  /** Information about the current workflow execution, when emitted from an activity. */
-  workflowDetails?: WorkflowDetails;
-  /** Temporal's activityInfo(), when emitted from an activity. */
-  activityInfo?: Info;
-  /** Output component kind, when emitted from an activity. */
-  outputActivityKind?: string;
-  /** The emitted payload */
-  payload: TPayload | undefined;
-};
+/**
+ * ============================================================
+ * In-Activity Events
+ * ============================================================
+ */
+
+/**
+ * Register a handler to be invoked after each HTTP request made with `@outputai/core/http`, on success, error status or network failure.
+ *
+ * @param handler - Function called with the request event.
+ */
+export declare function onHttpRequest( handler: ( payload: HttpRequestHookPayload ) => void ): void;
+
+/**
+ * Register a handler to be invoked when a cost is attached to an HTTP request with `addRequestCost()`.
+ *
+ * @param handler - Function called with the request cost event.
+ */
+export declare function onHttpCost( handler: ( payload: HttpCostHookPayload ) => void ): void;
+
+/**
+ * Register a handler to be invoked once per LLM call made with `@outputai/core/llm`, on success or error.
+ * The payload can contain PII in the prompt and response; redact before logging or sending to a third party.
+ *
+ * @param handler - Function called with the call's prompt, response or error, usage and cost.
+ */
+export declare function onLLMRequest( handler: ( payload: LLMRequestHookPayload ) => void ): void;
+
+/**
+ * Register a handler to be invoked when an LLM call made with `@outputai/core/llm` is billed.
+ *
+ * @param handler - Function called with the call's normalized usage and cost.
+ */
+export declare function onLLMMetering( handler: ( payload: LLMMeteringHookPayload ) => void ): void;
+
+/**
+ * ============================================================
+ * Custom Events
+ * ============================================================
+ */
 
 /**
  * Emit a custom event from the current activity.
  *
+ * Pass a function to build the payload only when at least one `on()` handler is listening.
+ * Handlers always receive the resolved value under `payload`.
+ *
  * @param eventName - The name of the event to emit.
- * @param payload - Optional value forwarded to on() handlers.
+ * @param payload - Optional value, or a factory that returns it, forwarded to on() handlers.
  */
-export declare function emit(
+export declare function emit<TPayload = unknown>(
   eventName: string,
-  payload?: unknown
+  payload?: TPayload | ( () => TPayload )
 ): boolean;
 
 /**
  * Register a handler to be invoked when a given event happens
+ *
+ * The SDK event names `http:request`, `cost:http:request`, `llm:generation:metering` and `cost:llm:request` are deprecated and log a warning.
+ * Use `onHttpRequest()`, `onHttpCost()` and `onLLMMetering()` instead.
  *
  * @param eventName - The name of the event to subscribe
  * @param handler - Function called with the event payload

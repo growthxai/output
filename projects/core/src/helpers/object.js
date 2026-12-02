@@ -19,7 +19,7 @@ export const clone = v => {
   try {
     return JSON.parse( JSON.stringify( v ) );
   } catch {
-    return v;
+    return null;
   }
 };
 

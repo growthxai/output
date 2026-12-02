@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { generateText, streamText, stepCountIs, tool, ToolLoopAgent } from 'ai';
+import { generateText, Output, streamText, stepCountIs, tool, ToolLoopAgent } from 'ai';
 import { MockLanguageModelV4, simulateReadableStream } from 'ai/test';
 import { z } from 'zod';
 import { addEventActionWithContext, EventAction } from '#tracing';
 import { stepEventBus } from '#bus';
+import { BusEventType } from '#consts';
 import { wrapStream, wrapTextGeneration } from './wrap.js';
 
 const mocks = vi.hoisted( () => ( {
@@ -82,8 +83,18 @@ const streamingModel = chunks => new MockLanguageModelV4( {
   doStream: async () => ( { stream: simulateReadableStream( { chunks } ) } )
 } );
 
+/** Resolves a lazy emit factory the bus would invoke when listeners exist */
+const resolveEmitPayload = payload => ( typeof payload === 'function' ? payload() : payload );
+
 /** Normalized usage carried by the metering event, or undefined when nothing was billed */
-const billedUsage = () => stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === 'sdk:llm:generation:metering' )?.[1].usage;
+const billedUsage = () => resolveEmitPayload(
+  stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === BusEventType.LLM_METERING )?.[1]
+)?.usage;
+
+/** Payloads of the llm request events, in emit order */
+const requestEvents = () => stepEventBus.emit.mock.calls
+  .filter( ( [ name ] ) => name === BusEventType.LLM_REQUEST )
+  .map( ( [ , payload ] ) => resolveEmitPayload( payload ) );
 
 /** Reads the stream to the end the way a consumer does; error parts arrive through the sdk `onError` */
 const consume = stream => stream.consumeStream();
@@ -322,5 +333,119 @@ describe( 'wrap against the real ai sdk', () => {
 
     // the sdk awaits its abort event, so the spent tokens are billed before the cancellation lands
     expect( state.billedAtAbort ).toMatchObject( { input: 10, output: 5, total: 15 } );
+  } );
+
+  describe( 'llm request event', () => {
+    it( 'emits a completed generation with its steps and without a plain text output', async () => {
+      await wrapTextGeneration( {
+        name: 'generateText',
+        prompt,
+        fn: ( { onStepEndHook } ) => generateText( { model: generatingModel(), prompt: 'hi', onStepEnd: onStepEndHook } )
+      } );
+
+      const [ event, ...others ] = requestEvents();
+      expect( others ).toEqual( [] );
+      expect( event ).toMatchObject( {
+        callId: expect.stringMatching( /^generateText-/ ),
+        operation: 'generateText',
+        prompt,
+        outcome: 'success',
+        attributes: { cost: mockCost, usage: expect.objectContaining( { input: 10, output: 5 } ) }
+      } );
+      expect( event.response.steps ).toEqual( [
+        expect.objectContaining( { content: [ expect.objectContaining( { type: 'text', text: 'hello' } ) ], finishReason: 'stop' } )
+      ] );
+      expect( event.response ).not.toHaveProperty( 'output' );
+    } );
+
+    it( 'shares the call id with the metering event', async () => {
+      await wrapTextGeneration( {
+        name: 'generateText',
+        prompt,
+        fn: ( { onStepEndHook } ) => generateText( { model: generatingModel(), prompt: 'hi', onStepEnd: onStepEndHook } )
+      } );
+
+      const metering = resolveEmitPayload(
+        stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === BusEventType.LLM_METERING )[1]
+      );
+      expect( metering.callId ).toBe( requestEvents()[0].callId );
+    } );
+
+    it( 'adds the parsed output of a structured generation', async () => {
+      const model = new MockLanguageModelV4( {
+        doGenerate: async () => ( {
+          content: [ { type: 'text', text: '{"answer":"ok"}' } ],
+          finishReason: finish( 'stop' ),
+          usage: modelUsage,
+          warnings: []
+        } )
+      } );
+
+      await wrapTextGeneration( {
+        name: 'generateText',
+        prompt,
+        fn: ( { onStepEndHook } ) => generateText( {
+          model,
+          prompt: 'hi',
+          output: Output.object( { schema: z.object( { answer: z.string() } ) } ),
+          onStepEnd: onStepEndHook
+        } )
+      } );
+
+      expect( requestEvents()[0].response.output ).toEqual( { answer: 'ok' } );
+    } );
+
+    it( 'emits a stream that ends normally once', async () => {
+      const chunks = [ ...textChunks, { type: 'finish', finishReason: finish( 'stop' ), usage: modelUsage } ];
+
+      const stream = wrapStream( {
+        name: 'streamText',
+        prompt,
+        fn: ( { onEndHook, onErrorHook, onStepEndHook, onAbortHook } ) => streamText( {
+          model: streamingModel( chunks ),
+          prompt: 'hi',
+          onStepEnd: onStepEndHook,
+          onAbort: onAbortHook,
+          onEnd: response => onEndHook( response ),
+          onError: event => onErrorHook( event )
+        } )
+      } );
+
+      await consume( stream );
+
+      await vi.waitFor( () => expect( requestEvents() ).toHaveLength( 1 ) );
+      expect( requestEvents()[0] ).toMatchObject( { operation: 'streamText', outcome: 'success' } );
+      expect( requestEvents()[0].response.steps[0].content ).toEqual( [ expect.objectContaining( { type: 'text', text: 'hello' } ) ] );
+    } );
+
+    it( 'emits a stream that errors once, even when it also ends', async () => {
+      const chunks = [
+        ...textChunks,
+        { type: 'error', error: new Error( 'provider chunk failed' ) },
+        { type: 'finish', finishReason: finish( 'error' ), usage: modelUsage }
+      ];
+
+      const stream = wrapStream( {
+        name: 'streamText',
+        prompt,
+        fn: ( { onEndHook, onErrorHook, onStepEndHook, onAbortHook } ) => streamText( {
+          model: streamingModel( chunks ),
+          prompt: 'hi',
+          onStepEnd: onStepEndHook,
+          onAbort: onAbortHook,
+          onEnd: response => onEndHook( response ),
+          onError: event => onErrorHook( event )
+        } )
+      } );
+
+      await consume( stream );
+      await vi.waitFor( () => expect( billedUsage() ).toBeDefined() );
+
+      expect( requestEvents() ).toHaveLength( 1 );
+      expect( requestEvents()[0] ).toMatchObject( {
+        outcome: 'error',
+        error: expect.objectContaining( { message: 'provider chunk failed' } )
+      } );
+    } );
   } );
 } );

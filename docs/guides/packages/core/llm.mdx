@@ -988,32 +988,98 @@ A failure in the SDK's own response handling - reading the model response, mergi
 
 Built-in providers are initialized with a custom fetch that extends Undici's `headersTimeout` and `bodyTimeout` to 15 minutes. This helps long-running LLM responses where the provider accepts the request but takes longer to return response headers or body chunks, for example reasoning-heavy calls. Active cancellation still works: if you pass `abortSignal`, or the AI SDK/provider aborts the request, that cancellation wins.
 
-## LLM metering events
+## LLM hook events
 
-For direct streams, metering events fire when the stream finishes. Observe them with the [hooks mechanism](/packages/core#error-hooks) by registering handlers with `on()` from `@outputai/core/hooks` in a hook file listed under `outputai.hookFiles`.
+Every LLM call emits two hook events: `onLLMRequest` with the call itself, and `onLLMMetering` with its usage and cost. For direct streams, both fire when the stream finishes. Observe them with the [hooks mechanism](/packages/core#hooks) by registering handlers from `@outputai/core/hooks` in a hook file listed under `outputai.hookFiles`.
+
+### LLM request events
+
+`onLLMRequest` fires once per call - `generateText`, `generateTextWithStreaming`, `streamText`, `generateImage`, and the `Agent` methods - on success or error. It carries the prompt, the response or the error, and what the call was billed, so you can inspect calls without reading trace files.
+
+<Warning>
+`onLLMRequest` payloads can contain personally identifiable information (PII) and other sensitive content: prompt messages, tool inputs and results, and model output. Redact or filter before logging, storing, or sending the event to a third party. Prefer logging only the fields you need (for example `callId`, `operation`, `outcome`, and cost).
+</Warning>
+
+```typescript
+import { onLLMRequest } from '@outputai/core/hooks';
+
+onLLMRequest(({ eventId, payload }) => {
+  console.log(eventId, payload.operation, payload.prompt.name, payload.outcome, payload.durationMs, {
+    cost: payload.attributes?.cost?.total,
+    error: payload.error?.message
+  });
+});
+```
+
+```json
+{
+  "callId": "generateText-1780401600000-a1b2c3d4",
+  "operation": "generateText",
+  "prompt": { "name": "summarize@v1", "config": { "provider": "openai", "model": "gpt-4o" }, "messages": [] },
+  "outcome": "success",
+  "response": {
+    "steps": [
+      {
+        "stepNumber": 0,
+        "model": { "provider": "openai.responses", "modelId": "gpt-4o" },
+        "content": [{ "type": "text", "text": "Acme sells anvils." }],
+        "finishReason": "stop",
+        "usage": { "inputTokens": 217, "outputTokens": 9, "totalTokens": 226 },
+        "warnings": [],
+        "providerMetadata": { "openai": { "responseId": "resp_123" } },
+        "response": { "id": "resp_123", "timestamp": "2026-06-02T12:00:00.000Z" }
+      }
+    ]
+  },
+  "attributes": { "usage": { "type": "llm:generation:usage" }, "cost": { "type": "llm:generation:cost", "total": 0.00122 } },
+  "durationMs": 1240
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `callId` | `string` | Id of the call. The `onLLMMetering` event of the same call has the same `callId`. |
+| `operation` | `string` | The function that made the call: `generateText`, `generateTextWithStreaming`, `streamText`, `generateImage`, `Agent.generate`, `Agent.generateWithStreaming`, or `Agent.stream`. |
+| `prompt` | `Prompt` | A copy of the loaded prompt the call was made with. |
+| `outcome` | `'success' \| 'error'` | Whether the call succeeded. |
+| `response?` | `object \| null` | Present on success. For text calls, the `steps` of the AI SDK response with their model, content, finish reason, usage, warnings, provider metadata, and response id and timestamp; `output` is added only for structured output, where it differs from the text of the last step. For `generateImage`, the `images` reduced to `size` and `mediaType`, plus `usage`, `warnings`, `providerMetadata`, and each response's `modelId` and `timestamp`. `null` if the response could not be serialized. |
+| `error?` | `object` | Present on error. The error serialized to a plain object with `name`, `message`, `stack`, `cause`, and other diagnostic fields. |
+| `attributes?` | `{ usage, cost } \| null` | The `LLMGenerationUsage` and `LLMGenerationCost` billed for the call, or `null` values when nothing was billed. Absent on failed `generateImage` calls. |
+| `durationMs` | `number` | Milliseconds from the start of the call until the event. |
+
+The example abbreviates `prompt` and `attributes`; see [Cost Events](/costs/cost-events#normalized-usage) for the full usage and cost shapes.
+
+To keep payloads small, the response leaves out the request and response bodies, headers, response messages, and file and image data: files are reduced to their size and media type.
 
 ### Normalized generation metering
 
-`llm:generation:metering` is emitted whenever raw AI SDK usage can be normalized. Its payload contains `usage: LLMGenerationUsage` and `cost: LLMGenerationCost | null`. Missing model or dimension prices produce an incomplete `LLMGenerationCost`.
+`onLLMMetering` fires whenever raw AI SDK usage can be normalized. Its payload contains the `callId` of the call, `usage: LLMGenerationUsage`, and `cost: LLMGenerationCost | null`. Missing model or dimension prices produce an incomplete `LLMGenerationCost`.
 
 Both carry the `promptName` of the call and its `requestDetails`: the provider request IDs, the request count and the duration in milliseconds. See [Request details](/costs/cost-events#request-details).
 
 ```typescript
-import { on } from '@outputai/core/hooks';
-import type { LLMGenerationMeteringEvent } from '@outputai/core/llm';
+import { onLLMMetering } from '@outputai/core/hooks';
 
-on<LLMGenerationMeteringEvent>('llm:generation:metering', event => {
-  if (!event.payload) {
-    return;
-  }
-
-  console.log(event.payload.usage.total, event.payload.cost?.total);
+onLLMMetering(({ payload }) => {
+  console.log(payload.callId, payload.usage.total, payload.cost?.total);
 });
 ```
 
+<Warning>
+`on('llm:generation:metering', handler)` is deprecated and logs a warning. Replace it with `onLLMMetering(handler)`; the payload is the same.
+</Warning>
+
+Do not `emit('llm:generation:metering', ...)`. That name is reserved for the SDK metering event. Custom `emit()` publishes on a different bus than `on('llm:generation:metering')`, so the emit is never received. Use a different name for custom events.
+
 ### Legacy LLM request cost
 
-`cost:llm:request` remains available with its legacy `LLMUsageEvent` payload when the call was priced from models.dev, so existing hooks do not need a structural migration. The same payload remains attached to those traces as the deprecated `attributes["llm:usage"]` attribute. Providers registered with `extractStepCost` skip both the event and the attribute - only `llm:generation:metering` carries the provider-reported total.
+<Warning>
+`on('cost:llm:request', handler)` is deprecated and logs a warning. Replace it with `onLLMMetering(handler)`, which has a different payload: `LLMGenerationMeteringEvent` instead of the legacy `LLMUsageEvent`.
+</Warning>
+
+Do not `emit('cost:llm:request', ...)`. That name is reserved for the legacy LLM cost event. Custom `emit()` publishes on a different bus than `on('cost:llm:request')`, so the emit is never received. Use a different name for custom events.
+
+`cost:llm:request` remains available with its legacy `LLMUsageEvent` payload when the call was priced from models.dev. The same payload remains attached to those traces as the deprecated `attributes["llm:usage"]` attribute. Providers registered with `extractStepCost` skip both the event and the attribute - only `onLLMMetering` carries the provider-reported total.
 
 ```typescript
 import { on } from '@outputai/core/hooks';
@@ -1041,7 +1107,7 @@ on<LLMUsageEvent>('cost:llm:request', event => {
 }
 ```
 
-Legacy usage line types are frozen as `input`, `input_cached`, `output`, and `reasoning`. The event and trace attribute keep this payload shape for compatibility, while corrected reasoning accounting or AI SDK 7 usage details can change individual values. `LLMUsageEvent` is deprecated only to guide new integrations toward the more complete event and normalized trace attributes.
+Legacy usage line types are frozen as `input`, `input_cached`, `output`, and `reasoning`. The event and trace attribute keep this payload shape for compatibility, while corrected reasoning accounting or AI SDK 7 usage details can change individual values. `LLMUsageEvent` is deprecated along with the event; use `onLLMMetering` and the normalized trace attributes instead.
 
 See [Cost Events](/costs/cost-events) for the complete normalized usage/cost schemas and HTTP cost events.
 

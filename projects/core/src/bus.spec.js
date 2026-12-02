@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const loadMock = vi.hoisted( () => vi.fn() );
+const logWarnMock = vi.hoisted( () => vi.fn() );
 
 vi.mock( '#async_storage', () => ( {
   Storage: { load: loadMock }
 } ) );
+vi.mock( '#logger', () => ( {
+  createChildLogger: () => ( { warn: logWarnMock } )
+} ) );
 
-import { mainEventBus, stepEventBus } from './bus.js';
+import { mainEventBus, stepEventBus, userEventBus } from './bus.js';
 
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACTIVITY_CONTEXT = {
@@ -19,7 +23,9 @@ describe( 'event buses', () => {
   beforeEach( () => {
     mainEventBus.removeAllListeners();
     stepEventBus.removeAllListeners();
+    userEventBus.removeAllListeners();
     loadMock.mockReset();
+    logWarnMock.mockReset();
   } );
 
   afterEach( () => {
@@ -191,6 +197,83 @@ describe( 'event buses', () => {
         'extra',
         99
       );
+    } );
+
+    it( 'skips factories when nobody is listening', () => {
+      const factory = vi.fn( () => ( { foo: 'bar' } ) );
+
+      expect( stepEventBus.emit( 'test:event', factory ) ).toBe( false );
+      expect( factory ).not.toHaveBeenCalled();
+    } );
+
+    it( 'invokes a payload factory only when listeners exist', () => {
+      const handler = vi.fn();
+      const factory = vi.fn( () => ( { foo: 'bar' } ) );
+      stepEventBus.on( 'test:event', handler );
+
+      expect( stepEventBus.emit( 'test:event', factory ) ).toBe( true );
+
+      expect( factory ).toHaveBeenCalledOnce();
+      expect( handler ).toHaveBeenCalledWith( expect.objectContaining( {
+        ...ACTIVITY_CONTEXT,
+        payload: { foo: 'bar' }
+      } ) );
+    } );
+
+    it( 'swallows payload factory errors so they do not escape into the step', () => {
+      const handler = vi.fn();
+      const error = new Error( 'factory boom' );
+      const factory = vi.fn( () => {
+        throw error;
+      } );
+      stepEventBus.on( 'test:event', handler );
+
+      expect( () => stepEventBus.emit( 'test:event', factory ) ).not.toThrow();
+      expect( factory ).toHaveBeenCalledOnce();
+      expect( logWarnMock ).toHaveBeenCalledWith(
+        'Error consuming lazy hook payload for event test:event',
+        { error: expect.objectContaining( { message: 'factory boom' } ) }
+      );
+      expect( handler ).toHaveBeenCalledWith( expect.objectContaining( {
+        ...ACTIVITY_CONTEXT,
+        payload: null
+      } ) );
+    } );
+  } );
+
+  describe( 'userEventBus', () => {
+    beforeEach( () => {
+      loadMock.mockReturnValue( ACTIVITY_CONTEXT );
+    } );
+
+    it( 'wraps payloads with event metadata and activity context', () => {
+      const handler = vi.fn();
+      const payload = { foo: 'bar' };
+      userEventBus.on( 'usr:test', handler );
+
+      userEventBus.emit( 'usr:test', payload );
+
+      expect( handler ).toHaveBeenCalledWith( {
+        eventId: expect.stringMatching( UUID_V4_REGEX ),
+        eventDate: expect.any( Number ),
+        ...ACTIVITY_CONTEXT,
+        payload
+      } );
+    } );
+
+    it( 'is isolated from the step event bus', () => {
+      const userHandler = vi.fn();
+      const stepHandler = vi.fn();
+      userEventBus.on( 'shared:event', userHandler );
+      stepEventBus.on( 'shared:event', stepHandler );
+
+      userEventBus.emit( 'shared:event', { from: 'user' } );
+      stepEventBus.emit( 'shared:event', { from: 'step' } );
+
+      expect( userHandler ).toHaveBeenCalledOnce();
+      expect( userHandler.mock.calls[0][0].payload ).toEqual( { from: 'user' } );
+      expect( stepHandler ).toHaveBeenCalledOnce();
+      expect( stepHandler.mock.calls[0][0].payload ).toEqual( { from: 'step' } );
     } );
   } );
 } );

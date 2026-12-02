@@ -3,6 +3,7 @@ import { requestIdSymbol } from './request_tag.js';
 import { Logger } from '#runtime_logger';
 import { addEventActionWithContext, EventAction } from '#tracing';
 import { BaseAttribute } from '#trace_attribute';
+import { BusEventType } from '#consts';
 
 export class HTTPRequestCost extends BaseAttribute {
   static TYPE = 'http:request:cost';
@@ -37,5 +38,5 @@ export const addRequestCost = ( response, value ) => {
 
   const attribute = new HTTPRequestCost( response.url, eventId, value );
   addEventActionWithContext( EventAction.ADD_ATTR, { id: eventId, details: attribute } );
-  stepEventBus.emit( 'sdk:cost:http:request', attribute );
+  stepEventBus.emit( BusEventType.HTTP_COST, attribute );
 };
