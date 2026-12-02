@@ -83,13 +83,18 @@ const streamingModel = chunks => new MockLanguageModelV4( {
   doStream: async () => ( { stream: simulateReadableStream( { chunks } ) } )
 } );
 
+/** Resolves a lazy emit factory the bus would invoke when listeners exist */
+const resolveEmitPayload = payload => ( typeof payload === 'function' ? payload() : payload );
+
 /** Normalized usage carried by the metering event, or undefined when nothing was billed */
-const billedUsage = () => stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === BusEventType.LLM_METERING )?.[1].usage;
+const billedUsage = () => resolveEmitPayload(
+  stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === BusEventType.LLM_METERING )?.[1]
+)?.usage;
 
 /** Payloads of the llm request events, in emit order */
 const requestEvents = () => stepEventBus.emit.mock.calls
   .filter( ( [ name ] ) => name === BusEventType.LLM_REQUEST )
-  .map( ( [ , payload ] ) => payload );
+  .map( ( [ , payload ] ) => resolveEmitPayload( payload ) );
 
 /** Reads the stream to the end the way a consumer does; error parts arrive through the sdk `onError` */
 const consume = stream => stream.consumeStream();
@@ -360,7 +365,9 @@ describe( 'wrap against the real ai sdk', () => {
         fn: ( { onStepEndHook } ) => generateText( { model: generatingModel(), prompt: 'hi', onStepEnd: onStepEndHook } )
       } );
 
-      const metering = stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === BusEventType.LLM_METERING )[1];
+      const metering = resolveEmitPayload(
+        stepEventBus.emit.mock.calls.find( ( [ name ] ) => name === BusEventType.LLM_METERING )[1]
+      );
       expect( metering.callId ).toBe( requestEvents()[0].callId );
     } );
 

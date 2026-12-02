@@ -193,6 +193,27 @@ describe( 'event buses', () => {
         99
       );
     } );
+
+    it( 'skips factories when nobody is listening', () => {
+      const factory = vi.fn( () => ( { foo: 'bar' } ) );
+
+      expect( stepEventBus.emit( 'test:event', factory ) ).toBe( false );
+      expect( factory ).not.toHaveBeenCalled();
+    } );
+
+    it( 'invokes a payload factory only when listeners exist', () => {
+      const handler = vi.fn();
+      const factory = vi.fn( () => ( { foo: 'bar' } ) );
+      stepEventBus.on( 'test:event', handler );
+
+      expect( stepEventBus.emit( 'test:event', factory ) ).toBe( true );
+
+      expect( factory ).toHaveBeenCalledOnce();
+      expect( handler ).toHaveBeenCalledWith( expect.objectContaining( {
+        ...ACTIVITY_CONTEXT,
+        payload: { foo: 'bar' }
+      } ) );
+    } );
   } );
 
   describe( 'userEventBus', () => {

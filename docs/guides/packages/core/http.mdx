@@ -202,6 +202,8 @@ onHttpRequest( async ( { eventId, workflowDetails, payload } ) => {
 `on( 'http:request', handler )` is deprecated and logs a warning. Replace it with `onHttpRequest( handler )`; the payload is the same.
 </Warning>
 
+Do not `emit( 'http:request', ... )`. That name is reserved for the SDK HTTP request event. Custom `emit()` publishes on a different bus than `on( 'http:request' )`, so the emit is never received. Use a different name for custom events.
+
 The handler receives an event envelope. Request-specific fields are available under `payload`:
 
 | Field | Description |

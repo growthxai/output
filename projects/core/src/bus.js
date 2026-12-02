@@ -41,7 +41,14 @@ const getContext = () => {
 const proxyBus = ( { bus, createEnvelope = false, filter } ) => {
   bus.emit = new Proxy( bus.emit, {
     apply( target, thisArg, args ) {
-      const [ eventName, payload, ...rest ] = args;
+      const [ eventName, rawPayload, ...rest ] = args;
+
+      const listeners = bus.listenerCount( eventName );
+      if ( listeners === 0 ) {
+        return false;
+      }
+
+      const payload = typeof rawPayload === 'function' ? rawPayload.call( null ) : rawPayload;
 
       const shouldEmit = filter?.( eventName, payload ) ?? true;
       if ( !shouldEmit ) {

@@ -171,6 +171,18 @@ Events received with `onHttpRequest`, `onHttpCost`, `onLLMRequest`, `onLLMMeteri
 
 Use `emit(eventName, payload)` from a step or evaluator to publish a custom event. The payload is optional and can be any JavaScript value.
 
+Do not emit the reserved SDK names `http:request`, `cost:http:request`, `llm:generation:metering`, or `cost:llm:request`. `emit()` always publishes on the custom event bus, while `on()` for those names listens on the SDK bus, so a custom emit of those names is never received. Use a different name for your own events.
+
+To avoid building an expensive payload when nobody is listening, pass a factory. The factory runs only if at least one `on()` handler is registered for that name; handlers still receive the resolved value under `payload`.
+
+```typescript
+emit('report:ready', () => ({
+  reportId: 'report-123',
+  // Built only when a listener exists
+  body: buildLargeReport()
+}));
+```
+
 If you call `emit()` outside a step or evaluator (and therefore outside an activity context), the event still includes `eventId`, `eventDate`, and `payload`, but it does not include `activityInfo`, `workflowDetails`, or `outputActivityKind`.
 
 ```typescript

@@ -46,19 +46,19 @@ const handleResponseError = ( { traceId, error: cause } ) => {
 };
 
 const emitSuccessEvent = ( { callId, operation, prompt, response, startedAt, attributes } ) => {
-  stepEventBus.emit( BusEventType.LLM_REQUEST, {
+  stepEventBus.emit( BusEventType.LLM_REQUEST, () => ( {
     callId,
     operation,
     prompt: clone( prompt ),
-    response,
+    response: ( operation === 'generateImage' ? serializeImageResponse : serializeTextResponse )( response ),
     outcome: 'success',
     attributes,
     durationMs: Date.now() - startedAt
-  } );
+  } ) );
 };
 
 const emitErrorEvent = ( { callId, operation, prompt, error, startedAt, attributes } ) => {
-  stepEventBus.emit( BusEventType.LLM_REQUEST, {
+  stepEventBus.emit( BusEventType.LLM_REQUEST, () => ( {
     callId,
     operation,
     prompt: clone( prompt ),
@@ -66,7 +66,7 @@ const emitErrorEvent = ( { callId, operation, prompt, error, startedAt, attribut
     outcome: 'error',
     attributes,
     durationMs: Date.now() - startedAt
-  } );
+  } ) );
 };
 
 /** Invokes an async function, wrapped in a try/catch, return { result, error } */
@@ -126,7 +126,7 @@ export const wrapTextGeneration = async ( { name, prompt, toolIdsByName, fn } ) 
     // Create proxy first, as this could theoretically fail
     const responseProxy = createResponseProxy( { response, properties: { cost: metering.attributes.cost, sources, result } } );
     addEventActionWithContext( EventAction.END, { id: traceId, details: { result, usage, providerMetadata, sources } } );
-    emitSuccessEvent( { callId: traceId, operation: name, prompt, response: serializeTextResponse( response ), startedAt, attributes } );
+    emitSuccessEvent( { callId: traceId, operation: name, prompt, response, startedAt, attributes } );
 
     return responseProxy;
   } catch ( error ) {
@@ -174,7 +174,7 @@ export const wrapImageGeneration = async ( { name, prompt, fn } ) => {
 
     addEventActionWithContext( EventAction.END, { id: traceId, details: { result: serializeImages, usage, providerMetadata } } );
 
-    emitSuccessEvent( { callId: traceId, operation: name, prompt, response: serializeImageResponse( response ), startedAt, attributes } );
+    emitSuccessEvent( { callId: traceId, operation: name, prompt, response, startedAt, attributes } );
 
     return responseProxy;
   } catch ( error ) {
@@ -294,7 +294,7 @@ export const wrapStream = ( { name, prompt, toolIdsByName, abortSignal, fn } ) =
       const proxyResponse = createResponseProxy( { response, properties: { cost: metering.attributes.cost, sources, result } } );
       addEventActionWithContext( EventAction.END, { id: traceId, details: { result, usage, providerMetadata, sources } } );
 
-      emitRequestEventOnce( { response: serializeTextResponse( response ) } );
+      emitRequestEventOnce( { response } );
 
       fireCallback( callback, [ proxyResponse ], 'onEnd' );
     } catch ( error ) {

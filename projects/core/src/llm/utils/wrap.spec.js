@@ -86,8 +86,13 @@ import { wrapImageGeneration, wrapStream, wrapTextGeneration } from './wrap.js';
 
 const tracing = mocks.tracing;
 
+/** Resolves a lazy emit factory the bus would invoke when listeners exist */
+const resolveEmitPayload = payload => ( typeof payload === 'function' ? payload() : payload );
+
 /** Payloads of the llm request events, in emit order */
-const requestEvents = () => mocks.emit.mock.calls.filter( ( [ name ] ) => name === BusEventType.LLM_REQUEST ).map( ( [ , payload ] ) => payload );
+const requestEvents = () => mocks.emit.mock.calls
+  .filter( ( [ name ] ) => name === BusEventType.LLM_REQUEST )
+  .map( ( [ , payload ] ) => resolveEmitPayload( payload ) );
 
 const clone = value => structuredClone( value );
 const textResponse = () => clone( textResponseFixture );
@@ -773,7 +778,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       await wrapTextGeneration( { name: 'generateText', prompt, fn: meteredFn( response ) } );
 
-      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( mocks.serializeTextResponse ).not.toHaveBeenCalled();
       expect( requestEvents() ).toEqual( [ {
         callId: 'generateText-9000000000-a1b2c3d4',
         operation: 'generateText',
@@ -783,6 +788,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
         attributes: { cost: mockCost, usage: null },
         durationMs: 0
       } ] );
+      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
     } );
 
     it( 'emits a copy of the prompt', async () => {
@@ -823,7 +829,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       await wrapImageGeneration( { name: 'generateImage', prompt, fn: async () => response } );
 
-      expect( mocks.serializeImageResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( mocks.serializeImageResponse ).not.toHaveBeenCalled();
       expect( requestEvents() ).toEqual( [ expect.objectContaining( {
         callId: 'generateImage-9000000000-a1b2c3d4',
         operation: 'generateImage',
@@ -831,6 +837,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
         outcome: 'success',
         attributes: { cost: mockCost, usage: null }
       } ) ] );
+      expect( mocks.serializeImageResponse ).toHaveBeenCalledExactlyOnceWith( response );
     } );
 
     it( 'emits a failed image generation without attributes', async () => {
@@ -851,7 +858,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       onEndHook( response );
 
-      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( mocks.serializeTextResponse ).not.toHaveBeenCalled();
       expect( requestEvents() ).toEqual( [ expect.objectContaining( {
         callId: 'streamText-9000000000-a1b2c3d4',
         operation: 'streamText',
@@ -859,6 +866,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
         outcome: 'success',
         attributes: { cost: mockCost, usage: null }
       } ) ] );
+      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
     } );
 
     it( 'emits a stream success even when the serializer returns nothing', () => {

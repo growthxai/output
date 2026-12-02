@@ -82,9 +82,10 @@ const on = ( eventName, cb ) => {
 };
 
 /**
- * Emits a custom event
+ * Emits a custom event.
+ * `payload` may be a value or a factory `() => value`; the factory runs only when someone is listening.
  * @param {string} eventName
- * @param {any} payload
+ * @param {unknown | function(): unknown} [payload]
  */
 const emit = ( eventName, payload ) => userEventBus.emit( `usr:${eventName}`, payload );
 

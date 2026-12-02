@@ -18,6 +18,8 @@ Listening to these events by name with `on()` is deprecated and logs a warning:
 - `on('cost:llm:request')` - use `onLLMMetering()`. Different payload; see [Legacy LLM request cost](#legacy-llm-request-cost).
 </Warning>
 
+Do not `emit()` these reserved names either. Custom `emit()` publishes on a different bus than `on()` for SDK event names, so those emits are never received. Use a different name for custom events.
+
 ## Setup
 
 Cost events use the same [hooks system](/operations/error-hooks) as error hooks:
@@ -242,6 +244,8 @@ When `pricingSource` is `"provider"`, the prompt's provider was registered with 
 <Warning>
 `on('cost:llm:request', handler)` is deprecated and logs a warning. Replace it with `onLLMMetering(handler)`. The payload is different: read `payload.cost.total` instead of `payload.total`, and `payload.usage` holds normalized `LLMGenerationUsage` instead of the legacy usage lines.
 </Warning>
+
+Do not `emit('cost:llm:request', ...)`. That name is reserved for the legacy LLM cost event. Custom `emit()` publishes on a different bus than `on('cost:llm:request')`, so the emit is never received. Use a different name for custom events.
 
 `cost:llm:request` is emitted on the same completion path when a legacy-priced payload can be calculated from models.dev. The same payload is retained on the LLM trace as `attributes["llm:usage"]`. Both keep the same payload shape, so existing handlers and trace readers keep working until you migrate. Provider-reported costs skip this event and the `llm:usage` attribute entirely.
 

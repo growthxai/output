@@ -43,23 +43,22 @@ describe( 'clone', () => {
     expect( clone( 'hello' ) ).toBe( 'hello' );
   } );
 
-  it( 'returns the parse error message when JSON serialization produces no parseable payload', () => {
-    const notValidJson = '"undefined" is not valid JSON';
+  it( 'returns null when JSON serialization produces no parseable payload', () => {
     class Foo {}
 
-    expect( clone( undefined ) ).toBe( notValidJson );
-    expect( clone( Symbol( 'x' ) ) ).toBe( notValidJson );
-    expect( clone( () => {} ) ).toBe( notValidJson );
-    expect( clone( Foo ) ).toBe( notValidJson );
-    expect( clone( Date ) ).toBe( notValidJson );
+    expect( clone( undefined ) ).toBeNull();
+    expect( clone( Symbol( 'x' ) ) ).toBeNull();
+    expect( clone( () => {} ) ).toBeNull();
+    expect( clone( Foo ) ).toBeNull();
+    expect( clone( Date ) ).toBeNull();
   } );
 
-  it( 'returns the serialization error message when JSON serialization throws', () => {
+  it( 'returns null when JSON serialization throws', () => {
     const circular = { name: 'circular' };
     circular.self = circular;
 
-    expect( clone( circular ) ).toEqual( expect.stringContaining( 'circular structure' ) );
-    expect( clone( 1n ) ).toEqual( expect.stringContaining( 'BigInt' ) );
+    expect( clone( circular ) ).toBeNull();
+    expect( clone( 1n ) ).toBeNull();
   } );
 
   it( 'keeps JSON.stringify semantics for special numeric values', () => {

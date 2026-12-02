@@ -21,3 +21,7 @@ Deprecated listening to SDK events by name with `on()`. Registering a handler fo
 - `on('cost:http:request')`: use `onHttpCost()`. Same payload.
 - `on('llm:generation:metering')`: use `onLLMMetering()`. Same payload.
 - `on('cost:llm:request')`: use `onLLMMetering()`. The payload changes from `LLMUsageEvent` to `LLMGenerationMeteringEvent`: read `payload.cost?.total` instead of `payload.total`. See [Legacy LLM request cost](https://docs.output.ai/costs/cost-events#legacy-llm-request-cost).
+
+Updated `emit()` so the second argument may be a factory `() => payload`. The factory runs only when at least one `on()` handler is listening; handlers still receive the resolved value under `payload`. See [Hooks](https://docs.output.ai/packages/core#hooks).
+
+Fixed custom `emit()` of the reserved SDK event names (`http:request`, `cost:http:request`, `llm:generation:metering`, `cost:llm:request`) never reaching `on()` handlers for those names: those listeners bind the SDK bus, while `emit()` always publishes on the custom bus. Do not emit these names for custom events; pick a different name. See [Hooks](https://docs.output.ai/packages/core#hooks).

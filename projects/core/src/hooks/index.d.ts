@@ -353,12 +353,15 @@ export declare function onLLMMetering( handler: ( payload: LLMMeteringHookPayloa
 /**
  * Emit a custom event from the current activity.
  *
+ * Pass a function to build the payload only when at least one `on()` handler is listening.
+ * Handlers always receive the resolved value under `payload`.
+ *
  * @param eventName - The name of the event to emit.
- * @param payload - Optional value forwarded to on() handlers.
+ * @param payload - Optional value, or a factory that returns it, forwarded to on() handlers.
  */
-export declare function emit(
+export declare function emit<TPayload = unknown>(
   eventName: string,
-  payload?: unknown
+  payload?: TPayload | ( () => TPayload )
 ): boolean;
 
 /**
