@@ -8,8 +8,8 @@ import { diagnoseMissingEvalWorkflow } from '#utils/eval_diagnostics.js';
 import { createErrorFn, handleApiError } from '#utils/error_handler.js';
 import { getEvalWorkflowName } from '#utils/eval_naming.js';
 import { renderEvalOutput, computeExitCode } from '#utils/eval_render.js';
-import { EvalOutputSchema } from '@outputai/core/evals';
-import type { Dataset, EvalOutput } from '@outputai/core/evals';
+import { CRITICALITY, EvalOutputSchema } from '@outputai/core/evals';
+import type { Dataset, EvalOutput, EvalWorkflowInput } from '@outputai/core/evals';
 
 export default class WorkflowTest extends Command {
   static override description = 'Run evaluations against a workflow using its datasets';
@@ -19,6 +19,7 @@ export default class WorkflowTest extends Command {
   static override examples = [
     '<%= config.bin %> <%= command.id %> simple',
     '<%= config.bin %> <%= command.id %> simple --cached',
+    '<%= config.bin %> <%= command.id %> simple --cached --required-only',
     '<%= config.bin %> <%= command.id %> simple --save',
     '<%= config.bin %> <%= command.id %> simple --dataset basic_input,edge_case',
     '<%= config.bin %> <%= command.id %> simple --json'
@@ -53,15 +54,28 @@ export default class WorkflowTest extends Command {
     dataset: Flags.string( {
       description: 'Comma-separated list of dataset names to run',
       char: 'd'
+    } ),
+    evaluator: Flags.string( {
+      description: 'Run only this evaluator name. Repeat to select multiple evaluators.',
+      multiple: true,
+      exclusive: [ 'save' ]
+    } ),
+    'required-only': Flags.boolean( {
+      description: 'Run only required evaluators',
+      exclusive: [ 'save' ]
     } )
   };
 
   async run(): Promise<EvalOutput> {
     const { args, flags } = await this.parse( WorkflowTest );
     const filterNames = flags.dataset?.split( ',' ).map( s => s.trim() );
+    const selection = {
+      ...( flags.evaluator && { evaluators: flags.evaluator } ),
+      ...( flags['required-only'] && { criticality: CRITICALITY.REQUIRED } )
+    };
 
     const evalName = getEvalWorkflowName( args.workflowName );
-    await this.ensureEvalWorkflowRegistered( args.workflowName, evalName, flags.catalog );
+    await this.ensureEvalWorkflowRegistered( args.workflowName, evalName, selection, flags.catalog );
 
     const { datasets, dir } = await readAllDatasets( args.workflowName, filterNames );
 
@@ -81,7 +95,7 @@ export default class WorkflowTest extends Command {
 
     const response = await postWorkflowRun( {
       workflowName: evalName,
-      input: { datasets: preparedDatasets },
+      input: { datasets: preparedDatasets, ...selection },
       catalog: flags.catalog
     }, {
       config: { timeout: 600000 }
@@ -110,11 +124,18 @@ export default class WorkflowTest extends Command {
   private async ensureEvalWorkflowRegistered(
     workflowName: string,
     evalName: string,
+    selection: Pick<EvalWorkflowInput, 'evaluators' | 'criticality'>,
     catalog?: string
   ): Promise<void> {
     const workflows = await fetchWorkflowCatalog( catalog ).catch( () => null );
-    if ( workflows && !workflows.some( w => w.name === evalName ) ) {
+    const evalWorkflow = workflows?.find( w => w.name === evalName );
+    if ( workflows && !evalWorkflow ) {
       this.error( await diagnoseMissingEvalWorkflow( workflowName ), { exit: 1 } );
+    }
+
+    const inputProperties = evalWorkflow?.inputSchema?.properties;
+    if ( ( selection.evaluators && !inputProperties?.evaluators ) || ( selection.criticality && !inputProperties?.criticality ) ) {
+      this.error( `The catalog does not advertise evaluator filters for "${evalName}". Start a worker that supports these filters.`, { exit: 1 } );
     }
   }
 

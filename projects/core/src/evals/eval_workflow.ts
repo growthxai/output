@@ -3,7 +3,8 @@ import { workflow } from '#interface/workflow';
 import { executeInParallel } from '#interface/workflow_utils';
 import type { EvaluationResult } from '#interface/evaluation_result';
 import { INVOKE_ACTIVITY_SYMBOL, METADATA_ACCESS_SYMBOL } from '#consts';
-import { VERDICT, CRITICALITY, DatasetSchema, EvalOutputSchema } from './schemas.js';
+import { ValidationError } from '#errors';
+import { VERDICT, CRITICALITY, DatasetSchema, EvalOutputSchema, CriticalitySchema } from './schemas.js';
 import { interpretResult } from './interpret.js';
 import { aggregateCaseVerdict } from './aggregate.js';
 import type { InterpretConfig, EvalOutput, Dataset, Criticality } from './schemas.js';
@@ -18,7 +19,13 @@ export interface EvalWorkflowConfig {
   concurrency?: number;
 }
 
-export type EvalWorkflowInput = { datasets: Dataset[] };
+export type EvalWorkflowInput = {
+  datasets: Dataset[];
+  /** Run only these registered evaluator names. */
+  evaluators?: string[];
+  /** Run only evaluators with this criticality. */
+  criticality?: Criticality;
+};
 
 export type EvalWorkflowFn = (
   input: EvalWorkflowInput,
@@ -56,13 +63,24 @@ const resolveEvaluatorName = ( evaluator: Function | string ): string => {
 export function evalWorkflow( { name, evals, fn, config = {} }: EvalWorkflowOptions ): unknown {
   const concurrency = config.concurrency ?? 10;
 
-  const evalDefs: ResolvedEvalDef[] = evals.map( def => ( {
+  const registeredEvalDefs: ResolvedEvalDef[] = evals.map( def => ( {
     name: resolveEvaluatorName( def.evaluator ),
     criticality: def.criticality ?? CRITICALITY.REQUIRED,
     interpret: def.interpret
   } ) );
+  const evaluatorNames = [ ...new Set( registeredEvalDefs.map( def => def.name ) ) ];
+  const evaluatorNameSchema = evaluatorNames.length > 0 ? z.enum( evaluatorNames ) : z.never();
 
   const defaultFn = async function ( this: unknown, input: EvalWorkflowInput ) {
+    const names = input.evaluators && new Set( input.evaluators );
+    const hasFilters = names !== undefined || input.criticality !== undefined;
+    const evalDefs = hasFilters ? registeredEvalDefs.filter( def =>
+      ( !names || names.has( def.name ) ) && ( !input.criticality || def.criticality === input.criticality )
+    ) : registeredEvalDefs;
+    if ( hasFilters && evalDefs.length === 0 ) {
+      throw new ValidationError( 'Evaluator filters did not match any configured evaluators.' );
+    }
+
     const invoke = ( globalThis as unknown as Record<symbol, ( name: string, input: unknown ) => Promise<unknown>> )[
       INVOKE_ACTIVITY_SYMBOL
     ];
@@ -137,10 +155,14 @@ export function evalWorkflow( { name, evals, fn, config = {} }: EvalWorkflowOpti
     };
   };
 
+  const datasetInputSchema = z.object( { datasets: z.array( DatasetSchema ) } );
   return workflow( {
     name,
     description: `Eval workflow for ${name}`,
-    inputSchema: z.object( { datasets: z.array( DatasetSchema ) } ),
+    inputSchema: fn ? datasetInputSchema : datasetInputSchema.extend( {
+      evaluators: z.array( evaluatorNameSchema ).min( 1 ).optional(),
+      criticality: CriticalitySchema.optional()
+    } ),
     outputSchema: EvalOutputSchema,
     fn: fn ?? defaultFn
   } );

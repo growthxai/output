@@ -7,6 +7,21 @@ vi.mock( '#consts', () => ( {
   METADATA_ACCESS_SYMBOL
 } ) );
 
+describe( 'hashCatalog', () => {
+  it( 'hashes changed workflow schemas even when project source is unchanged', async () => {
+    const { hashCatalog } = await import( './index.js' );
+    const first = { name: 'first', path: '/first-root/first/workflow.js', inputSchema: { type: 'object' } };
+    const second = { name: 'second', inputSchema: { type: 'object' } };
+    const original = hashCatalog( { workflows: [ first, second ] }, 'same-source' );
+    const moved = { ...first, path: '/second-root/first/workflow.js' };
+    const withFilter = { ...first, inputSchema: { properties: { evaluators: { type: 'array' } } } };
+
+    expect( hashCatalog( { workflows: [ second, moved ] }, 'same-source' ) ).toBe( original );
+    expect( hashCatalog( { workflows: [ second, withFilter ] }, 'same-source' ) ).not.toBe( original );
+    expect( hashCatalog( { workflows: [ first, second ] }, 'changed-source' ) ).not.toBe( original );
+  } );
+} );
+
 describe( 'createCatalog', () => {
   it( 'builds catalog with activities grouped by workflow path and returns Catalog with CatalogWorkflow entries', async () => {
     const { createCatalog } = await import( './index.js' );
