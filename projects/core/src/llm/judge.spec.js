@@ -40,12 +40,14 @@ describe( 'llm/judge', () => {
       } );
     } );
 
-    it( 'uses a default schema that requires the judged field and reasoning', async () => {
+    it( 'declares reasoning first in the default output schema', async () => {
       mocks.generateText.mockResolvedValue( { output } );
 
       await judge( { prompt: 'judge@v1' } );
 
       const { schema } = mocks.outputObject.mock.calls[0][0];
+      const [ judgedField ] = Object.keys( output );
+      expect( Object.keys( z.toJSONSchema( schema ).properties ) ).toEqual( [ 'reasoning', judgedField ] );
       expect( schema.parse( output ) ).toEqual( output );
       expect( schema.safeParse( { reasoning: output.reasoning } ).success ).toBe( false );
     } );
