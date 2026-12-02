@@ -169,7 +169,7 @@ Events received with `onHttpRequest`, `onHttpCost`, `onLLMRequest`, `onLLMMeteri
 }
 ```
 
-Use `emit(eventName, payload)` from a step or evaluator to publish a custom event. The payload is optional and can be any JavaScript value.
+Use `emit(eventName, payload)` from a step or evaluator to publish a custom event. The payload is optional and can be any JavaScript value, but a function is always consumed as a factory (see below) rather than delivered as the payload. Prefer plain objects so handlers get a stable, serializable shape.
 
 Do not emit the reserved SDK names `http:request`, `cost:http:request`, `llm:generation:metering`, or `cost:llm:request`. `emit()` always publishes on the custom event bus, while `on()` for those names listens on the SDK bus, so a custom emit of those names is never received. Use a different name for your own events.
 

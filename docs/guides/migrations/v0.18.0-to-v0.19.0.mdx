@@ -1,9 +1,9 @@
 ---
 title: "v0.18.0 → v0.19.0"
-description: "Upgrading Output.ai projects from v0.18.0 to v0.19.0: worker boot fails when the credentials file the worker would load exists without a valid decryption key."
+description: "Upgrading Output.ai projects from v0.18.0 to v0.19.0: worker boot fails when the credentials file the worker would load exists without a valid decryption key; SDK hook names on on() are deprecated; custom emit of reserved SDK names never reaches those handlers."
 ---
 
-This guide covers one behavior change in `@outputai/core` credentials init. Nothing in your workflow code needs to change. If a deploy ships the encrypted credentials file the worker would decrypt, without a valid matching key, the worker will refuse to start instead of running until the first credential read.
+This guide covers credentials boot behavior and hooks changes in `@outputai/core`. Most workflow code can stay as it is. If a deploy ships the encrypted credentials file the worker would decrypt, without a valid matching key, the worker will refuse to start instead of running until the first credential read. If you listen to SDK events with `on('http:request')` and the other reserved names, switch to the typed hooks to silence deprecation warnings. Do not use those reserved names with `emit()` for custom events.
 
 ## What changed
 
@@ -40,7 +40,7 @@ See [Deploying to Production](/packages/core/credentials#deploying-to-production
 
 ## Deploys that withhold the key on purpose
 
-Some images copy an encrypted credentials file into the image and rely on never reading credentials in that environment, or on setting the key later. After v0.19.0 those workers crash-loop at boot whenever that file is the one the worker would load — including when a key is set but does not match the file.
+Some images copy an encrypted credentials file into the image and rely on never reading credentials in that environment, or on setting the key later. After v0.19.0 those workers crash-loop at boot whenever that file is the one the worker would load - including when a key is set but does not match the file.
 
 Pick one:
 
@@ -50,8 +50,29 @@ Pick one:
 
 Option 1 is the normal path. Options 2 and 3 are for environments that intentionally never decrypt that file.
 
+## Hooks: deprecated `on()` names
+
+Listening to SDK events by name with `on()` still works, but logs a deprecation warning. Prefer the typed replacements:
+
+| Deprecated | Replacement | Payload |
+| --- | --- | --- |
+| `on('http:request')` | `onHttpRequest()` | Unchanged |
+| `on('cost:http:request')` | `onHttpCost()` | Unchanged |
+| `on('llm:generation:metering')` | `onLLMMetering()` | Unchanged |
+| `on('cost:llm:request')` | `onLLMMetering()` | Changes from `LLMUsageEvent` to `LLMGenerationMeteringEvent`: read `payload.cost?.total` instead of `payload.total` |
+
+See [Hooks](/packages/core#hooks) and [Legacy LLM request cost](/costs/cost-events#legacy-llm-request-cost).
+
+## Hooks: reserved names and `emit()`
+
+`emit()` always publishes on the custom event bus. `on()` for the reserved SDK names `http:request`, `cost:http:request`, `llm:generation:metering`, and `cost:llm:request` listens on the SDK bus, so a custom `emit()` of those names is never received by those handlers. Do not emit those names for your own events; pick a different name.
+
+See [Hooks](/packages/core#hooks).
+
 ## Checklist
 
 - Bump `@outputai/core` to `0.19.0`.
 - Confirm every worker deploy that includes `config/credentials/production.yml.enc`, `config/credentials/development.yml.enc`, or `config/credentials.yml.enc` also supplies a valid matching key for the file that will be loaded.
 - If a deploy must ship an enc file without a valid key, remove that file from the image or switch to a custom credentials provider before upgrade.
+- Replace `on('http:request')`, `on('cost:http:request')`, `on('llm:generation:metering')`, and `on('cost:llm:request')` with the typed hooks above (and update `cost:llm:request` payload field access).
+- Stop using `emit()` with those four reserved SDK names for custom events; choose a different name.

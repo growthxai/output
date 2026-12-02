@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const loadMock = vi.hoisted( () => vi.fn() );
+const logWarnMock = vi.hoisted( () => vi.fn() );
 
 vi.mock( '#async_storage', () => ( {
   Storage: { load: loadMock }
+} ) );
+vi.mock( '#logger', () => ( {
+  createChildLogger: () => ( { warn: logWarnMock } )
 } ) );
 
 import { mainEventBus, stepEventBus, userEventBus } from './bus.js';
@@ -21,6 +25,7 @@ describe( 'event buses', () => {
     stepEventBus.removeAllListeners();
     userEventBus.removeAllListeners();
     loadMock.mockReset();
+    logWarnMock.mockReset();
   } );
 
   afterEach( () => {
@@ -212,6 +217,26 @@ describe( 'event buses', () => {
       expect( handler ).toHaveBeenCalledWith( expect.objectContaining( {
         ...ACTIVITY_CONTEXT,
         payload: { foo: 'bar' }
+      } ) );
+    } );
+
+    it( 'swallows payload factory errors so they do not escape into the step', () => {
+      const handler = vi.fn();
+      const error = new Error( 'factory boom' );
+      const factory = vi.fn( () => {
+        throw error;
+      } );
+      stepEventBus.on( 'test:event', handler );
+
+      expect( () => stepEventBus.emit( 'test:event', factory ) ).not.toThrow();
+      expect( factory ).toHaveBeenCalledOnce();
+      expect( logWarnMock ).toHaveBeenCalledWith(
+        'Error consuming lazy hook payload for event test:event',
+        { error: expect.objectContaining( { message: 'factory boom' } ) }
+      );
+      expect( handler ).toHaveBeenCalledWith( expect.objectContaining( {
+        ...ACTIVITY_CONTEXT,
+        payload: null
       } ) );
     } );
   } );

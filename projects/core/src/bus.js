@@ -2,10 +2,14 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { Storage } from '#async_storage';
 import { WORKFLOW_CATALOG } from '#consts';
+import { serializeError } from '#helpers/error_serializer';
+import { createChildLogger } from '#logger';
 
 const mainEventBus = new EventEmitter();
 const stepEventBus = new EventEmitter();
 const userEventBus = new EventEmitter();
+
+const log = createChildLogger( 'Event Bus' );
 
 const getContext = () => {
   const ctx = Storage.load();
@@ -48,7 +52,18 @@ const proxyBus = ( { bus, createEnvelope = false, filter } ) => {
         return false;
       }
 
-      const payload = typeof rawPayload === 'function' ? rawPayload.call( null ) : rawPayload;
+      const payload = ( () => {
+        if ( typeof rawPayload === 'function' ) {
+          try {
+            return rawPayload.call( null );
+          } catch ( error ) {
+            log.warn( `Error consuming lazy hook payload for event ${eventName}`, { error: serializeError( error ) } );
+            return null;
+          }
+        } else {
+          return rawPayload;
+        }
+      } )();
 
       const shouldEmit = filter?.( eventName, payload ) ?? true;
       if ( !shouldEmit ) {
