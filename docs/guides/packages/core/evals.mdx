@@ -346,6 +346,12 @@ export default evalWorkflow({
 - **`required`** (default): If this evaluator fails, the entire case fails.
 - **`informational`**: Failure is reported but doesn't affect the case verdict. Use for metrics you want to track without gating on.
 
+When an evaluator throws after its activity retries, its result includes the evaluator's name and an `error` message. The other evaluators finish and report their verdicts. The same criticality rules apply to execution errors.
+
+### Concurrency
+
+The default eval runner processes up to ten cases at once and up to four evaluators per case. Use `config.concurrency` to limit cases and `config.evaluatorConcurrency` to limit evaluators within each case. Set `evaluatorConcurrency` to one for serial evaluator execution. Results are reported in definition order.
+
 ### Interpret Types
 
 The `interpret` config tells the framework how to convert the raw evaluator result into a pass/partial/fail verdict:

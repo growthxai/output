@@ -112,6 +112,19 @@ describe( 'renderEvalOutput', () => {
     expect( rendered ).not.toContain( 'All good' );
   } );
 
+  it( 'renders an evaluator execution error even when the case passes', () => {
+    const output = makeOutput( [ {
+      datasetName: 'test',
+      verdict: 'pass',
+      evaluators: [ { name: 'optional_check', verdict: 'fail', criticality: 'informational', error: 'judge unavailable' } ]
+    } ] );
+    const rendered = renderEvalOutput( output );
+    expect( rendered ).toContain( 'optional_check' );
+    expect( rendered ).toContain( 'error' );
+    expect( rendered ).toContain( 'judge unavailable' );
+    expect( computeExitCode( output ) ).toBe( 0 );
+  } );
+
   it( 'shows summary with acceptable rate', () => {
     const output = makeOutput( [
       { datasetName: 'a', verdict: 'pass', evaluators: [] },
