@@ -2,6 +2,9 @@ import * as z from 'zod';
 import { isStringboolTrue, convertDurationToMs, durationPattern } from '#helpers/string';
 import { workerTunerEnvSchema } from './configs_tuner_schema.js';
 import { ValidationError } from '#errors';
+import { createChildLogger } from '#logger';
+
+const log = createChildLogger( 'Config Provider' );
 
 const coalesceEmptyString = v => v === '' ? undefined : v;
 
@@ -22,18 +25,17 @@ const nonNegativeNumberSchema = z.preprocess( coalesceEmptyString, z.coerce.numb
   - TEMPORAL_GRPC_PROXY: HTTP CONNECT proxy as a bare host:port, since Temporal's native option is not a URL.
   - OUTPUT_TEMPORAL_LOG_LEVEL: verbosity of the Temporal SDK and Core logs. Takes Temporal levels, not Winston ones, case-insensitive.
   - TEMPORAL_MAX_CONCURRENT_ACTIVITY_TASK_EXECUTIONS: each step (API, LLM, etc.) call is one activity. Lower it to reduce memory pressure.
-  - TEMPORAL_MAX_CONCURRENT_WORKFLOW_TASK_EXECUTIONS: workflow tasks are short state transitions, so this is rarely the throughput limit.
-    Left unset so @temporalio/worker applies its default of 40, reported as workflowTaskSlots by the 'Worker sizing' log.
+  - TEMPORAL_MAX_CONCURRENT_WORKFLOW_TASK_EXECUTIONS: workflow tasks are short state transitions, so this is rarely the throughput limit. Left unset so @temporalio/worker applies its default of 40, reported as workflowTaskSlots by the 'Worker sizing' log.
   - TEMPORAL_MAX_CACHED_WORKFLOWS: sticky workflow LRU cache. Left unset so @temporalio/worker sizes it from the isolate heap limit,
     assuming roughly 600 cached workflows per GB. Set it when payloads are heavier; the 'Worker sizing' log reports the resolved value.
-  - TEMPORAL_WORKFLOW_THREAD_POOL_SIZE: each thread is a V8 isolate and NODE_OPTIONS heap caps apply per isolate, so it multiplies the heap
-    the process can commit. Left unset so @temporalio/worker picks 1 with reuseV8Context, 2 without.
+  - TEMPORAL_WORKFLOW_THREAD_POOL_SIZE: each thread is a V8 isolate and NODE_OPTIONS heap caps apply per isolate, so it multiplies the heap the process can commit. Left unset so @temporalio/worker picks 1 with reuseV8Context, 2 without.
   - TEMPORAL_MAX_CONCURRENT_*_TASK_POLLS: how aggressively the worker pulls tasks from Temporal.
   - TEMPORAL_WORKER_TUNER: JSON-encoded Temporal worker tuner options, replacing the concurrent task execution limits.
   - TEMPORAL_SHUTDOWN_GRACE_TIME: when in-flight activities are asked to cancel during the drain.
-  - TEMPORAL_SHUTDOWN_FORCE_TIME: when the drain gives up. The worst case shutdown is this plus OUTPUT_HOOK_FLUSH_TIMEOUT_MS,
-    which must fit the window the platform allows before SIGKILL (30s by default on Render and Kubernetes).
+  - TEMPORAL_SHUTDOWN_FORCE_TIME: when the drain gives up. The worst case shutdown is this plus the longer of OUTPUT_HOOK_FLUSH_TIMEOUT_MS and OUTPUT_OTEL_FLUSH_TIMEOUT_MS, which must fit the window the platform allows before SIGKILL (30s by default on Render and Kubernetes).
   - OUTPUT_HOOK_FLUSH_TIMEOUT_MS: how long pending hook callbacks are awaited after the drain, before exiting anyway.
+  - OUTPUT_OTEL_ENABLED: opts into exporting Temporal's OpenTelemetry spans. The endpoint and the other OTEL_* variables are read by the OpenTelemetry packages themselves, not here.
+  - OUTPUT_OTEL_FLUSH_TIMEOUT_MS: how long queued spans are awaited after the drain, in parallel with the hook callbacks, whatever the exporter's own timeout.
 
   Reference: https://typescript.temporal.io/api/interfaces/worker.WorkerOptions
 */
@@ -60,13 +62,27 @@ const envVarMapping = {
 
   catalogId: [ 'OUTPUT_CATALOG_ID', z.string().regex( /^[a-z0-9_.@-]+$/i ) ],
 
-  hookFlushTimeoutMs: [ 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS', positiveNumberSchema.default( 5_000 ) ]
+  hookFlushTimeoutMs: [ 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS', positiveNumberSchema.default( 5_000 ) ],
+
+  otelEnabled: [ 'OUTPUT_OTEL_ENABLED', z.transform( isStringboolTrue ) ],
+  otelFlushTimeoutMs: [ 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS', positiveNumberSchema.default( 5_000 ) ]
 };
 
 const loadedVarsCache = new Map();
+const warnedVarsCache = new Set();
 
-// Load an env var using the config name, either returns { value } when loaded properly, or { error: String } when it fails.
-const loadVar = name => {
+/**
+ * Loads an env var by its map name.
+ * Returns the value if loaded correctly.
+ * Returns an error message if load failed due to validation.
+ * Returns both the default value and error message together if failed but `useDefaultOnError` was set to true.
+ *
+ * @param {string} name - config name from the env var mapping
+ * @param {object} [options]
+ * @param {boolean} [options.useDefaultOnError] - Return the schema default, uncached, alongside the error when validation fails
+ * @returns {{ value?: unknown, error?: string }}
+ */
+const loadVar = ( name, { useDefaultOnError = false } = {} ) => {
   if ( !envVarMapping[name] ) {
     throw new ValidationError( `Invalid config "${name}"` );
   }
@@ -76,16 +92,40 @@ const loadVar = name => {
   const [ envVarName, schema ] = envVarMapping[name];
   const { data: value, error } = schema.safeParse( process.env[envVarName] );
 
-  if ( error ) {
-    return { error: `Invalid value for environment variable ${envVarName}: ${z.prettifyError( error )}` };
+  if ( !error ) {
+    loadedVarsCache.set( name, value );
+    return { value };
   }
 
-  loadedVarsCache.set( name, value );
-  return { value };
+  if ( useDefaultOnError ) {
+    const defaultValue = schema.safeParse( undefined ).data;
+    return {
+      value: defaultValue,
+      error: `Invalid value for environment variable ${envVarName}, using default ${defaultValue}: ${z.prettifyError( error )}`
+    };
+  }
+
+  return { error: `Invalid value for environment variable ${envVarName}: ${z.prettifyError( error )}` };
 };
 
 /**
- * Validates and caches the given configs on first read, later reads return the cached values.
+ * Reads env vars, falling back to the default value of each one that fails validation.
+ * A failed validation prints a warning once per config, later reads don't.
+ * @param {...string} names - config names from the env var mapping
+ * @returns {object} the config values, keyed by config name
+ */
+export const safeLoadVars = ( ...names ) => names.reduce( ( result, name ) => {
+  const { error, value } = loadVar( name, { useDefaultOnError: true } );
+  if ( error && !warnedVarsCache.has( name ) ) {
+    log.warn( error );
+    warnedVarsCache.add( name );
+  }
+  return Object.assign( result, { [name]: value } );
+}, {} );
+
+/**
+ * Reads env vars and caches them, later reads return the cached values.
+ * Throws if any of them fails validation.
  * @param {...string} names - config names from the env var mapping
  * @returns {object} the config values, keyed by config name
  */

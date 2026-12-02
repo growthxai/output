@@ -16,7 +16,7 @@ Every deploy sends your worker `SIGTERM`. The worker stops taking new work, give
 | `0s` | The worker stops polling and starts draining. In-flight steps keep running. |
 | `15s` (`TEMPORAL_SHUTDOWN_GRACE_TIME`) | Steps still running are asked to cancel. The worker keeps waiting for them. |
 | `20s` (`TEMPORAL_SHUTDOWN_FORCE_TIME`) | The worker gives up draining and abandons whatever is still running. |
-| after the drain | The worker closes its Temporal connection, then awaits pending hook callbacks for up to `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` (`5s`), and exits. |
+| after the drain | The worker closes its Temporal connection, then awaits pending hook callbacks for up to `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` (`5s`), and exits. With [OpenTelemetry](/operations/opentelemetry) on, it exports the queued spans in parallel, for up to `OUTPUT_OTEL_FLUSH_TIMEOUT_MS` (`5s`). |
 
 Grace and force are both measured from the moment shutdown starts. They run in parallel and are not added together. Grace is when cancellation is requested, and force is the cap on how long the drain can take.
 
@@ -29,15 +29,16 @@ A second signal more than a second after the first exits immediately and abandon
 | `TEMPORAL_SHUTDOWN_GRACE_TIME` | `15s` | Time steps get to finish on their own before they are asked to cancel. |
 | `TEMPORAL_SHUTDOWN_FORCE_TIME` | `20s` | Time before the worker stops waiting and abandons running work. Keep it above the grace time, otherwise cancellation has no window to take effect. |
 | `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` | `5000` | Time to await pending hook callbacks once the drain is over. |
+| `OUTPUT_OTEL_FLUSH_TIMEOUT_MS` | `5000` | Time to export queued OpenTelemetry spans once the drain is over, in parallel with the hook callbacks. Only applies with OpenTelemetry on. |
 
 The time variables accept milliseconds or duration strings such as `90s`. An empty value falls back to the default. The worker warns at startup when force time is not bigger than grace time. For the underlying options see Temporal's [`WorkerOptions`](https://typescript.temporal.io/api/interfaces/worker.WorkerOptions).
 
 ## Sizing Against Your Platform
 
-The worst case is the drain running to its bound, then the flush running to its own:
+The worst case is the drain running to its bound, then the flush running to its own. The hook and span flushes run in parallel, so only the longer one counts:
 
 ```text
-TEMPORAL_SHUTDOWN_FORCE_TIME + OUTPUT_HOOK_FLUSH_TIMEOUT_MS  <  platform window
+TEMPORAL_SHUTDOWN_FORCE_TIME + max(OUTPUT_HOOK_FLUSH_TIMEOUT_MS, OUTPUT_OTEL_FLUSH_TIMEOUT_MS)  <  platform window
 ```
 
 The defaults total 25 seconds against the 30 seconds Render and Kubernetes allow by default. A clean shutdown usually finishes well before that, so the bound only matters when work is still running.
@@ -107,14 +108,20 @@ The exit code does not report a worker that failed for another reason while drai
 The worker logs its budget when shutdown starts, so the numbers are in the log even if the platform kills the process before it exits:
 
 ```text
-[info] Worker: Shutting down { shutdownForceTimeMs: 20000, shutdownGraceTimeMs: 15000, hookFlushTimeoutMs: 5000 }
+[info] Worker: Shutting down { workerShutdownForceTimeMs: 20000, workerShutdownGraceTimeMs: 15000, hookFlushTimeoutMs: 5000, otelFlushTimeoutMs: 5000 }
 [info] Worker Shutdown: Stopping Worker...
 [info] Worker Shutdown: Worker stopped { elapsedMs: 3120 }
-[info] Worker: Flushing hook callbacks...
+[info] Worker Shutdown: Flushing data...
 [info] Worker: Bye { exitCode: 0, shutdownDurationMs: 3340 }
 ```
 
 The samples use the development format, `[level] namespace: message { fields }`. Production logs are JSON with the same level, namespace, message and fields.
+
+`Flushing data...` covers the hook callbacks and, with OpenTelemetry on, the queued spans. Spans not exported within `OUTPUT_OTEL_FLUSH_TIMEOUT_MS` are dropped with a warning:
+
+```text
+[warn] OTEL: Flush timeout exceeded
+```
 
 Each service stop line carries `elapsedMs` for that stop only. The `Bye` line is the last one, and its `shutdownDurationMs` is the time the whole shutdown took, hook flush included. Compare it with `maxShutdownDelaySeconds` or `terminationGracePeriodSeconds` to see how much margin you have.
 

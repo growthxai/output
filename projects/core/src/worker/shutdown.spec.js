@@ -1,13 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { shutdownServices } from './shutdown.js';
+import { flushData, shutdownServices } from './shutdown.js';
 
-const { mockLog, serializeErrorMock } = vi.hoisted( () => ( {
+const { mockLog, serializeErrorMock, flushPendingHooksMock, flushTemporalLogsMock, instrumentation, configValues } = vi.hoisted( () => ( {
   mockLog: { info: vi.fn(), warn: vi.fn() },
-  serializeErrorMock: vi.fn( error => ( { name: error.name, message: error.message } ) )
+  serializeErrorMock: vi.fn( error => ( { name: error.name, message: error.message } ) ),
+  flushPendingHooksMock: vi.fn(),
+  flushTemporalLogsMock: vi.fn(),
+  instrumentation: { flush: vi.fn() },
+  configValues: { hookFlushTimeoutMs: 5000, otelFlushTimeoutMs: 3000 }
 } ) );
 
 vi.mock( '#logger', () => ( { createChildLogger: () => mockLog } ) );
 vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMock } ) );
+vi.mock( '#hooks/pending_hooks', () => ( { flushPendingHooks: flushPendingHooksMock } ) );
+vi.mock( './config_provider.js', () => ( {
+  safeLoadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) )
+} ) );
+vi.mock( './temporal_logger.js', () => ( { flushTemporalLogs: flushTemporalLogsMock } ) );
+vi.mock( './otel/index.js', () => ( { getInstrumentation: () => instrumentation } ) );
 
 /** Stands in for the services registry built during startup, with every service active. */
 const createServices = () => ( {
@@ -242,5 +252,42 @@ describe( 'shutdownServices', () => {
     expect( mockLog.warn ).toHaveBeenNthCalledWith( 2, 'Temporal Connection failed to stop', expect.objectContaining( {
       error: { name: 'Error', message: 'close failed' }
     } ) );
+  } );
+} );
+
+describe( 'flushData', () => {
+  beforeEach( () => {
+    vi.clearAllMocks();
+    flushPendingHooksMock.mockResolvedValue( undefined );
+    instrumentation.flush.mockResolvedValue( undefined );
+  } );
+
+  it( 'flushes the Temporal logs first, then the hooks and the spans with their own timeouts', async () => {
+    await flushData();
+
+    expect( mockLog.info ).toHaveBeenCalledWith( 'Flushing data...' );
+    expect( flushPendingHooksMock ).toHaveBeenCalledWith( 5000 );
+    expect( instrumentation.flush ).toHaveBeenCalledWith( 3000 );
+    expect( flushTemporalLogsMock.mock.invocationCallOrder[0] ).toBeLessThan( flushPendingHooksMock.mock.invocationCallOrder[0] );
+    expect( flushTemporalLogsMock.mock.invocationCallOrder[0] ).toBeLessThan( instrumentation.flush.mock.invocationCallOrder[0] );
+  } );
+
+  it( 'flushes the hooks and the spans in parallel, settling once both are done', async () => {
+    const deferred = {};
+    flushPendingHooksMock.mockReturnValue( new Promise( resolve => {
+      deferred.resolve = resolve;
+    } ) );
+    const settled = vi.fn();
+
+    const flushed = flushData().then( settled );
+    await Promise.resolve();
+
+    expect( instrumentation.flush ).toHaveBeenCalledOnce();
+    expect( settled ).not.toHaveBeenCalled();
+
+    deferred.resolve();
+    await flushed;
+
+    expect( settled ).toHaveBeenCalledOnce();
   } );
 } );

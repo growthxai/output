@@ -1,5 +1,9 @@
 import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
+import { flushPendingHooks } from '#hooks/pending_hooks';
+import { safeLoadVars } from './config_provider.js';
+import { flushTemporalLogs } from './temporal_logger.js';
+import { getInstrumentation } from './otel/index.js';
 
 const log = createChildLogger( 'Worker Shutdown' );
 
@@ -47,4 +51,23 @@ export const shutdownServices = async services => {
     return;
   }
   await invokeShutdown( () => services.connection.close(), 'Temporal Connection' );
+};
+
+/**
+ * Flushes what is still buffered before the process exits: the Temporal logs, then the pending hook callbacks and the OpenTelemetry spans in parallel, each within its own timeout.
+ * Never throws, and falls back to the default timeouts when their env vars are invalid.
+ *
+ * @returns {Promise<void>}
+ */
+export const flushData = async () => {
+  log.info( 'Flushing data...' );
+
+  // flush any logs that were not printed by Temporal yet, this is sync and fast
+  flushTemporalLogs();
+
+  // flush user hooks with a timeout and also OTEL spans
+  await Promise.all( [
+    flushPendingHooks( safeLoadVars( 'hookFlushTimeoutMs' ).hookFlushTimeoutMs ),
+    getInstrumentation().flush( safeLoadVars( 'otelFlushTimeoutMs' ).otelFlushTimeoutMs )
+  ] );
 };

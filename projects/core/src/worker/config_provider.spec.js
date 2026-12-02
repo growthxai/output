@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const { logMock } = vi.hoisted( () => ( { logMock: { warn: vi.fn() } } ) );
+
+vi.mock( '#logger', () => ( { createChildLogger: () => logMock } ) );
+
 const workerTuner = {
   tunerOptions: { targetMemoryUsage: 0.8, targetCpuUsage: 0.9 },
   activityTaskSlotOptions: { minimumSlots: 1, maximumSlots: 100, rampThrottle: '50ms' }
@@ -138,6 +142,18 @@ const configCases = {
     defaultValue: 5_000,
     valid: [ [ '1000', 1_000 ], [ '', 5_000 ] ],
     invalid: [ '0', 'abc' ]
+  },
+  otelEnabled: {
+    envVar: 'OUTPUT_OTEL_ENABLED',
+    defaultValue: false,
+    valid: [ [ 'true', true ], [ '1', true ], [ 'on', true ], [ 'false', false ], [ '0', false ], [ '', false ] ],
+    invalid: []
+  },
+  otelFlushTimeoutMs: {
+    envVar: 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS',
+    defaultValue: 5_000,
+    valid: [ [ '1000', 1_000 ], [ '', 5_000 ] ],
+    invalid: [ '0', 'abc' ]
   }
 };
 
@@ -151,6 +167,7 @@ const importLoadVars = async () => {
 describe( 'worker/config_provider', () => {
   beforeEach( () => {
     Object.values( configCases ).forEach( ( { envVar } ) => vi.stubEnv( envVar, undefined ) );
+    logMock.warn.mockClear();
   } );
 
   afterEach( () => {
@@ -258,6 +275,80 @@ describe( 'worker/config_provider', () => {
       vi.stubEnv( 'TEMPORAL_ADDRESS', 'second:7233' );
 
       expect( loadVars( 'temporalAddress' ) ).toEqual( { temporalAddress: 'first:7233' } );
+    } );
+  } );
+
+  describe( 'safeLoadVars', () => {
+    /** Imports a fresh module so the loaded vars cache starts empty */
+    const importConfigProvider = async () => {
+      vi.resetModules();
+      return import( './config_provider.js' );
+    };
+
+    it( 'returns the parsed values without warning when they are valid', async () => {
+      vi.stubEnv( 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS', '1000' );
+      vi.stubEnv( 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS', '2000' );
+      const { safeLoadVars } = await importConfigProvider();
+
+      expect( safeLoadVars( 'hookFlushTimeoutMs', 'otelFlushTimeoutMs' ) ).toEqual( { hookFlushTimeoutMs: 1_000, otelFlushTimeoutMs: 2_000 } );
+      expect( logMock.warn ).not.toHaveBeenCalled();
+    } );
+
+    it( 'falls back to the default and warns when the value is invalid', async () => {
+      vi.stubEnv( 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS', 'abc' );
+      const { safeLoadVars } = await importConfigProvider();
+
+      expect( safeLoadVars( 'otelFlushTimeoutMs' ) ).toEqual( { otelFlushTimeoutMs: 5_000 } );
+      expect( logMock.warn ).toHaveBeenCalledOnce();
+      expect( logMock.warn ).toHaveBeenCalledWith(
+        expect.stringContaining( 'Invalid value for environment variable OUTPUT_OTEL_FLUSH_TIMEOUT_MS, using default 5000' )
+      );
+    } );
+
+    it( 'warns once per config, while every read still falls back to the default', async () => {
+      vi.stubEnv( 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS', 'abc' );
+      vi.stubEnv( 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS', 'abc' );
+      const { safeLoadVars } = await importConfigProvider();
+
+      safeLoadVars( 'otelFlushTimeoutMs' );
+      expect( safeLoadVars( 'otelFlushTimeoutMs', 'hookFlushTimeoutMs' ) ).toEqual( { otelFlushTimeoutMs: 5_000, hookFlushTimeoutMs: 5_000 } );
+
+      expect( logMock.warn ).toHaveBeenCalledTimes( 2 );
+      expect( logMock.warn ).toHaveBeenNthCalledWith( 1, expect.stringContaining( 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS' ) );
+      expect( logMock.warn ).toHaveBeenNthCalledWith( 2, expect.stringContaining( 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS' ) );
+    } );
+
+    it( 'returns undefined and warns when an invalid value has no default', async () => {
+      vi.stubEnv( 'TEMPORAL_MAX_CACHED_WORKFLOWS', 'abc' );
+      const { safeLoadVars } = await importConfigProvider();
+
+      expect( safeLoadVars( 'workerMaxCachedWorkflows' ) ).toEqual( { workerMaxCachedWorkflows: undefined } );
+      expect( logMock.warn ).toHaveBeenCalledWith( expect.stringContaining( 'Invalid value for environment variable TEMPORAL_MAX_CACHED' ) );
+    } );
+
+    it( 'does not cache the fallback, so loadVars still rejects the invalid value', async () => {
+      vi.stubEnv( 'OUTPUT_OTEL_FLUSH_TIMEOUT_MS', 'abc' );
+      const { safeLoadVars, loadVars } = await importConfigProvider();
+      safeLoadVars( 'otelFlushTimeoutMs' );
+
+      expect( () => loadVars( 'otelFlushTimeoutMs' ) ).toThrow( 'Invalid value for environment variable OUTPUT_OTEL_FLUSH_TIMEOUT_MS' );
+    } );
+
+    it( 'returns the values already cached by loadVars', async () => {
+      vi.stubEnv( 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS', '1000' );
+      const { safeLoadVars, loadVars } = await importConfigProvider();
+      loadVars( 'hookFlushTimeoutMs' );
+
+      vi.stubEnv( 'OUTPUT_HOOK_FLUSH_TIMEOUT_MS', 'abc' );
+
+      expect( safeLoadVars( 'hookFlushTimeoutMs' ) ).toEqual( { hookFlushTimeoutMs: 1_000 } );
+      expect( logMock.warn ).not.toHaveBeenCalled();
+    } );
+
+    it( 'throws for a config name that does not exist', async () => {
+      const { safeLoadVars } = await importConfigProvider();
+
+      expect( () => safeLoadVars( 'nonExistentVar' ) ).toThrow( 'Invalid config "nonExistentVar"' );
     } );
   } );
 

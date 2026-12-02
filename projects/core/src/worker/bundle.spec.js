@@ -3,14 +3,16 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { bundleWorkflowCodeMock, flushTemporalLogsMock, runtimeLogger } = vi.hoisted( () => ( {
+const { bundleWorkflowCodeMock, flushTemporalLogsMock, instrumentation, runtimeLogger } = vi.hoisted( () => ( {
   bundleWorkflowCodeMock: vi.fn(),
   flushTemporalLogsMock: vi.fn(),
+  instrumentation: {},
   runtimeLogger: { log: () => {} }
 } ) );
 
 vi.mock( '@temporalio/worker', () => ( { bundleWorkflowCode: bundleWorkflowCodeMock } ) );
 vi.mock( './temporal_logger.js', () => ( { flushTemporalLogs: flushTemporalLogsMock, getTemporalLogger: () => runtimeLogger } ) );
+vi.mock( './otel/index.js', () => ( { getInstrumentation: () => instrumentation } ) );
 
 import { bundleWorkflows } from './bundle.js';
 
@@ -40,6 +42,7 @@ describe( 'worker/bundle', () => {
   beforeEach( () => {
     vi.clearAllMocks();
     bundleWorkflowCodeMock.mockResolvedValue( { code: 'bundle-code' } );
+    instrumentation.interceptors = { activity: [], workflow: [] };
   } );
 
   it( 'bundles the placeholder entrypoint with the workflow interceptor, webpack hook and Temporal runtime logger', async () => {
@@ -51,6 +54,15 @@ describe( 'worker/bundle', () => {
       webpackConfigHook: expect.any( Function ),
       logger: runtimeLogger
     } );
+  } );
+
+  it( 'bundles the instrumentation workflow interceptors before ours, so they run outermost', async () => {
+    instrumentation.interceptors.workflow = [ '/otel/workflow-interceptors.js' ];
+
+    await bundleWorkflows( generatedModules );
+
+    const { workflowInterceptorModules } = bundleWorkflowCodeMock.mock.calls[0][0];
+    expect( workflowInterceptorModules ).toEqual( [ '/otel/workflow-interceptors.js', workflowInterceptorPath ] );
   } );
 
   it( 'serves each generated module in place of its placeholder', async () => {
