@@ -2,6 +2,8 @@ import { loadVars } from './config_provider.js';
 import { createChildLogger } from '#logger';
 import { Worker } from '@temporalio/worker';
 import { ActivityExecutionInterceptor } from './interceptors/activity.js';
+import { sinks } from './sinks.js';
+import { getInstrumentation } from './otel/index.js';
 
 const log = createChildLogger( 'Worker' );
 
@@ -17,7 +19,7 @@ const log = createChildLogger( 'Worker' );
  * @param {object[]} options.workflows
  * @returns {Promise<import('@temporalio/worker').Worker>}
  */
-export const createWorker = ( { connection, workflowBundle, activities, sinks, workflows } ) => {
+export const createWorker = ( { connection, workflowBundle, activities, workflows } ) => {
   const vars = loadVars(
     'activityHeartbeatEnabled',
     'activityHeartbeatIntervalMs',
@@ -61,15 +63,21 @@ export const createWorker = ( { connection, workflowBundle, activities, sinks, w
     } );
   }
 
+  const otel = getInstrumentation();
+
   return Worker.create( {
     connection,
     namespace,
     taskQueue,
     workflowBundle,
     activities,
-    sinks,
+    sinks: {
+      ...sinks,
+      ...otel.sinks
+    },
     interceptors: {
       activity: [
+        ...otel.interceptors.activity,
         () => ( {
           inbound: new ActivityExecutionInterceptor( { activities, workflows, useHeartbeat, heartbeatMs } )
         } )

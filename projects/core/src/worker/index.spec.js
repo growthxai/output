@@ -10,8 +10,7 @@ const {
   createCatalogMock,
   createConnectionMock,
   createWorkerMock,
-  flushTemporalLogsMock,
-  flushPendingHooksMock,
+  flushDataMock,
   hashSourceCodeMock,
   interruption,
   llmPricingRetrieverInstance,
@@ -27,6 +26,7 @@ const {
   resetPromises,
   serializeErrorMock,
   setupClientConfigMock,
+  setupInstrumentationMock,
   setupInterruptionHandlerMock,
   setupTelemetryMock,
   setupTemporalLoggerMock,
@@ -53,6 +53,7 @@ const {
   const configValues = {
     temporalNamespace: 'test-namespace',
     hookFlushTimeoutMs: 5000,
+    otelFlushTimeoutMs: 5000,
     workerShutdownForceTimeMs: 20_000,
     workerShutdownGraceTimeMs: 15_000
   };
@@ -144,8 +145,7 @@ const {
     createCatalogMock: vi.fn().mockReturnValue( { workflowNames: [ 'demo' ] } ),
     createConnectionMock: vi.fn(),
     createWorkerMock: vi.fn(),
-    flushTemporalLogsMock: vi.fn(),
-    flushPendingHooksMock: vi.fn().mockResolvedValue( undefined ),
+    flushDataMock: vi.fn().mockResolvedValue( undefined ),
     hashSourceCodeMock: vi.fn().mockResolvedValue( 'catalog-hash' ),
     interruption,
     llmPricingRetrieverInstance,
@@ -161,6 +161,7 @@ const {
     resetPromises,
     serializeErrorMock: vi.fn( error => ( { name: error.name, message: error.message } ) ),
     setupClientConfigMock: vi.fn(),
+    setupInstrumentationMock: vi.fn().mockResolvedValue( undefined ),
     setupInterruptionHandlerMock: vi.fn( controller => {
       interruption.controller = controller;
     } ),
@@ -181,24 +182,24 @@ vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMo
 vi.mock( '#tracing', () => ( { init: initTracing } ) );
 vi.mock( '#credentials/init', () => ( { init: initCredentials } ) );
 vi.mock( '#bus', () => ( { mainEventBus: mainEventBusMock } ) );
-vi.mock( '#hooks/pending_hooks', () => ( { flushPendingHooks: flushPendingHooksMock } ) );
 vi.mock( '#temporal/client', () => ( { setupClientConfig: setupClientConfigMock } ) );
 vi.mock( './config_provider.js', () => ( {
   loadAllVars: loadAllVarsMock,
-  loadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) )
+  loadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) ),
+  safeLoadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) )
 } ) );
 vi.mock( './loader/workflows.js', () => ( { loadWorkflows: loadWorkflowsMock } ) );
 vi.mock( './loader/activities.js', () => ( { loadActivities: loadActivitiesMock } ) );
 vi.mock( './loader/hooks.js', () => ( { loadHooks: loadHooksMock } ) );
 vi.mock( './loader/tools.js', () => ( { hashSourceCode: hashSourceCodeMock } ) );
-vi.mock( './sinks.js', () => ( { sinks: {} } ) );
 vi.mock( './catalog_workflow/index.js', () => ( { createCatalog: createCatalogMock } ) );
 vi.mock( './bundle.js', () => ( { bundleWorkflows: bundleWorkflowsMock } ) );
 vi.mock( './create_connection.js', () => ( { createConnection: createConnectionMock } ) );
 vi.mock( './worker_initializer.js', () => ( { createWorker: createWorkerMock } ) );
 vi.mock( './telemetry.js', () => ( { setupTelemetry: setupTelemetryMock, logIsolateSizing: logIsolateSizingMock } ) );
 vi.mock( './global_functions.js', () => ( { bindGlobalFunctions: bindGlobalFunctionsMock } ) );
-vi.mock( './temporal_logger.js', () => ( { setupTemporalLogger: setupTemporalLoggerMock, flushTemporalLogs: flushTemporalLogsMock } ) );
+vi.mock( './temporal_logger.js', () => ( { setupTemporalLogger: setupTemporalLoggerMock } ) );
+vi.mock( './otel/index.js', () => ( { setupInstrumentation: setupInstrumentationMock } ) );
 vi.mock( './log_hooks.js', () => ( {} ) );
 vi.mock( './interruption.js', () => ( {
   setupInterruptionHandler: setupInterruptionHandlerMock,
@@ -229,7 +230,7 @@ vi.mock( '../llm/pricing/job.js', () => ( {
     return llmPricingRetrieverInstance;
   } )
 } ) );
-vi.mock( './shutdown.js', () => ( { shutdownServices: shutdownServicesMock } ) );
+vi.mock( './shutdown.js', () => ( { shutdownServices: shutdownServicesMock, flushData: flushDataMock } ) );
 
 const importWorker = async () => {
   vi.resetModules();
@@ -321,7 +322,6 @@ describe( 'worker/index', () => {
         connection: mockConnection,
         workflowBundle,
         activities: {},
-        sinks: {},
         workflows: []
       } );
       expect( logIsolateSizingMock ).toHaveBeenCalledWith( { worker: mockWorker } );
@@ -347,6 +347,16 @@ describe( 'worker/index', () => {
         .toBeLessThan( loadHooksMock.mock.invocationCallOrder[0] );
     } );
 
+    it( 'sets up the instrumentation after validating the env vars and before loading user code', async () => {
+      await bootWorker();
+
+      expect( setupInstrumentationMock ).toHaveBeenCalledOnce();
+      expect( loadAllVarsMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( setupInstrumentationMock.mock.invocationCallOrder[0] );
+      expect( setupInstrumentationMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( loadHooksMock.mock.invocationCallOrder[0] );
+    } );
+
     it( 'stops before loading the project or connecting when an env var is invalid', async () => {
       loadAllVarsMock.mockImplementationOnce( () => {
         throw new Error( 'Invalid value for environment variable OUTPUT_CATALOG_ID' );
@@ -355,6 +365,7 @@ describe( 'worker/index', () => {
       await importWorker();
       await waitForExit();
 
+      expect( setupInstrumentationMock ).not.toHaveBeenCalled();
       expect( loadHooksMock ).not.toHaveBeenCalled();
       expect( bundleWorkflowsMock ).not.toHaveBeenCalled();
       expect( initCredentials ).not.toHaveBeenCalled();
@@ -414,6 +425,7 @@ describe( 'worker/index', () => {
       expect( createCatalogMock ).toHaveBeenCalledOnce();
       expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
       expect( loadAllVarsMock ).not.toHaveBeenCalled();
+      expect( setupInstrumentationMock ).not.toHaveBeenCalled();
       expect( initCredentials ).not.toHaveBeenCalled();
       expect( initTracing ).not.toHaveBeenCalled();
       expect( createConnectionMock ).not.toHaveBeenCalled();
@@ -456,9 +468,10 @@ describe( 'worker/index', () => {
       expect( mockLog.error ).not.toHaveBeenCalled();
       expect( mainEventBusMock.emit ).not.toHaveBeenCalledWith( BusEventType.WORKER_ERROR, expect.anything() );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Shutting down', {
-        shutdownForceTimeMs: 20_000,
-        shutdownGraceTimeMs: 15_000,
-        hookFlushTimeoutMs: 5000
+        workerShutdownForceTimeMs: 20_000,
+        workerShutdownGraceTimeMs: 15_000,
+        hookFlushTimeoutMs: 5000,
+        otelFlushTimeoutMs: 5000
       } );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Bye', { exitCode: 0, shutdownDurationMs: expect.any( Number ) } );
       expect( process.exit ).toHaveBeenCalledWith( 0 );
@@ -495,30 +508,17 @@ describe( 'worker/index', () => {
       expect( process.exit ).toHaveBeenCalledWith( 0 );
     } );
 
-    it( 'flushes pending hooks before exiting', async () => {
+    it( 'flushes the buffered data after shutting the services down and before exiting', async () => {
       await bootWorker();
 
       interruption.controller.abort( new interruption.KillSignError( 'SIGTERM' ) );
       await waitForExit();
 
-      expect( flushPendingHooksMock ).toHaveBeenCalledWith( 5000 );
+      expect( flushDataMock ).toHaveBeenCalledOnce();
       expect( shutdownServicesMock.mock.invocationCallOrder[0] )
-        .toBeLessThan( flushPendingHooksMock.mock.invocationCallOrder[0] );
-      expect( flushPendingHooksMock.mock.invocationCallOrder[0] )
+        .toBeLessThan( flushDataMock.mock.invocationCallOrder[0] );
+      expect( flushDataMock.mock.invocationCallOrder[0] )
         .toBeLessThan( process.exit.mock.invocationCallOrder[0] );
-    } );
-
-    it( 'flushes the buffered Temporal logs after shutting the services down and before flushing the hooks', async () => {
-      await bootWorker();
-
-      interruption.controller.abort( new interruption.KillSignError( 'SIGTERM' ) );
-      await waitForExit();
-
-      expect( flushTemporalLogsMock ).toHaveBeenCalledOnce();
-      expect( shutdownServicesMock.mock.invocationCallOrder[0] )
-        .toBeLessThan( flushTemporalLogsMock.mock.invocationCallOrder[0] );
-      expect( flushTemporalLogsMock.mock.invocationCallOrder[0] )
-        .toBeLessThan( flushPendingHooksMock.mock.invocationCallOrder[0] );
     } );
   } );
 

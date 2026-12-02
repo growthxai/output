@@ -2,7 +2,6 @@ import { loadActivities } from './loader/activities.js';
 import { loadWorkflows } from './loader/workflows.js';
 import { loadHooks } from './loader/hooks.js';
 import { hashSourceCode } from './loader/tools.js';
-import { sinks } from './sinks.js';
 import { createCatalog } from './catalog_workflow/index.js';
 import { init as initTracing } from '#tracing';
 import { bundleWorkflows } from './bundle.js';
@@ -10,22 +9,22 @@ import { createChildLogger } from '#logger';
 import { setupInterruptionHandler, KillSignError } from './interruption.js';
 import { CatalogPublisher } from './catalog_workflow/catalog_publisher.js';
 import { mainEventBus } from '#bus';
-import { flushPendingHooks } from '#hooks/pending_hooks';
 import { BusEventType } from '#consts';
 import { setupTelemetry, logIsolateSizing } from './telemetry.js';
 import { TemporalConnectionMonitor } from './connection_monitor.js';
 import { bindGlobalFunctions } from './global_functions.js';
 import { setupClientConfig } from '#temporal/client';
 import { serializeError } from '#helpers/error_serializer';
-import { setupTemporalLogger, flushTemporalLogs } from './temporal_logger.js';
+import { setupTemporalLogger } from './temporal_logger.js';
 import { WorkerRunner } from './worker_runner.js';
-import { shutdownServices } from './shutdown.js';
+import { shutdownServices, flushData } from './shutdown.js';
 import { init as initCredentials } from '#credentials/init';
 import { createWorker } from './worker_initializer.js';
 import { LLMPricingRetriever } from '../llm/pricing/job.js';
 import { parseInvocationArgs } from './parse_invocation_args.js';
 import { createConnection } from './create_connection.js';
-import { loadAllVars, loadVars } from './config_provider.js';
+import { loadAllVars, loadVars, safeLoadVars } from './config_provider.js';
+import { setupInstrumentation } from './otel/index.js';
 
 import './log_hooks.js';
 
@@ -38,12 +37,6 @@ const services = {
   llmPricingRetriever: null,
   workerRunner: null
 };
-
-const {
-  workerShutdownForceTimeMs: shutdownForceTimeMs,
-  workerShutdownGraceTimeMs: shutdownGraceTimeMs,
-  hookFlushTimeoutMs
-} = loadVars( 'workerShutdownForceTimeMs', 'workerShutdownGraceTimeMs', 'hookFlushTimeoutMs' );
 
 const { callerDir, buildOnly } = parseInvocationArgs();
 
@@ -65,6 +58,9 @@ const execute = async () => {
   if ( !buildOnly ) {
     log.info( 'Validating environment variables...' );
     run( loadAllVars );
+
+    log.info( 'Setting up OTEL...' );
+    await run( setupInstrumentation );
   }
 
   log.info( 'Loading hooks...', { callerDir } );
@@ -107,7 +103,7 @@ const execute = async () => {
 
   // Created before the catalog is published so a failure here does not replace it, but it only polls once running
   log.info( 'Creating Temporal worker...' );
-  const worker = await run( () => createWorker( { connection, workflowBundle, activities, sinks, workflows } ) );
+  const worker = await run( () => createWorker( { connection, workflowBundle, activities, workflows } ) );
 
   log.info( 'Creating worker runner...' );
   services.workerRunner = new WorkerRunner( { worker, signal } );
@@ -146,13 +142,17 @@ const execute = async () => {
 execute()
   .catch( async error => abortController.abort( error ) )
   .finally( async () => {
-    log.info( 'Shutting down', { shutdownForceTimeMs, shutdownGraceTimeMs, hookFlushTimeoutMs } );
+    const shutdownTimers = safeLoadVars(
+      'workerShutdownForceTimeMs',
+      'workerShutdownGraceTimeMs',
+      'hookFlushTimeoutMs',
+      'otelFlushTimeoutMs'
+    );
+
+    log.info( 'Shutting down', shutdownTimers );
 
     const shutdownStartedAt = Date.now();
     await shutdownServices( services );
-
-    // flush any logs that were not printed by Temporal yet
-    flushTemporalLogs();
 
     const hasError = signal.aborted && !( signal.reason instanceof KillSignError );
     if ( hasError ) {
@@ -164,8 +164,7 @@ execute()
       }
     }
 
-    log.info( 'Flushing hook callbacks...' );
-    await flushPendingHooks( hookFlushTimeoutMs );
+    await flushData();
 
     setTimeout( () => {
       const exitCode = hasError ? 1 : 0;

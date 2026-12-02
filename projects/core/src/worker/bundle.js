@@ -3,10 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { bundleWorkflowCode } from '@temporalio/worker';
 import { findPackageRoot, isPathDescendentFromNodeModules, packageExposesWorkflows } from './loader/tools.js';
 import { flushTemporalLogs, getTemporalLogger } from './temporal_logger.js';
+import { getInstrumentation } from './otel/index.js';
 
 const workerDir = dirname( fileURLToPath( import.meta.url ) );
 const interfaceDir = join( workerDir, '..', 'interface' );
-const workflowInterceptorModules = [ join( workerDir, 'interceptors/workflow.js' ) ];
+const workflowInterceptor = join( workerDir, 'interceptors/workflow.js' );
 const generatedModulesDir = join( workerDir, 'generated_modules' );
 const workflowsPath = join( generatedModulesDir, 'workflows_entrypoint.js' );
 const packagesWithWorkflowsMap = new Map();
@@ -84,6 +85,8 @@ const configureWebpack = ( config, { entrypoint, activityOptions, workflowOption
  * The bundler logs through the Temporal runtime logger, which buffers forwarded entries for at least 100ms.
  * The buffer is flushed once bundling settles, so the webpack output prints in place and is not lost on a fast exit.
  *
+ * When OpenTelemetry is enabled, Temporal's workflow interceptors are bundled too, so toggling it changes the bundle and its build ID.
+ *
  * @param {object} generatedModules - Source code of the modules generated for this bundle
  * @param {string} generatedModules.entrypoint - Workflows entrypoint
  * @param {string} generatedModules.activityOptions - Activity option overrides, by activity name
@@ -92,9 +95,12 @@ const configureWebpack = ( config, { entrypoint, activityOptions, workflowOption
  */
 export const bundleWorkflows = async generatedModules => {
   try {
+    const otel = getInstrumentation();
+
     return await bundleWorkflowCode( {
       workflowsPath,
-      workflowInterceptorModules,
+      // Order matters!: OTEL is the first interceptor so it runs outermost, and its spans record the errors our interceptors throw
+      workflowInterceptorModules: [ ...otel.interceptors.workflow, workflowInterceptor ],
       webpackConfigHook: config => configureWebpack( config, generatedModules ),
       logger: getTemporalLogger()
     } );

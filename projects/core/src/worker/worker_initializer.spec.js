@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { activityInterceptorMock, configValues, logMock, workerCreateMock } = vi.hoisted( () => ( {
+const { activityInterceptorMock, configValues, instrumentation, logMock, sinks, workerCreateMock } = vi.hoisted( () => ( {
   activityInterceptorMock: vi.fn(),
   configValues: {},
+  instrumentation: {},
   logMock: { info: vi.fn(), warn: vi.fn() },
+  sinks: { name: 'sinks' },
   workerCreateMock: vi.fn()
 } ) );
 
@@ -13,6 +15,8 @@ vi.mock( './config_provider.js', () => ( {
 vi.mock( '#logger', () => ( { createChildLogger: () => logMock } ) );
 vi.mock( '@temporalio/worker', () => ( { Worker: { create: workerCreateMock } } ) );
 vi.mock( './interceptors/activity.js', () => ( { ActivityExecutionInterceptor: activityInterceptorMock } ) );
+vi.mock( './sinks.js', () => ( { sinks } ) );
+vi.mock( './otel/index.js', () => ( { getInstrumentation: () => instrumentation } ) );
 
 import { createWorker } from './worker_initializer.js';
 
@@ -35,14 +39,13 @@ const defaultConfigs = {
 const connection = { name: 'connection' };
 const workflowBundle = { code: 'bundle-code' };
 const activities = { 'demo#step': () => {} };
-const sinks = { name: 'sinks' };
 const workflows = [ { name: 'demo', path: '/workflows/demo.js' } ];
 const worker = { name: 'temporal-worker' };
 const tuner = { tunerOptions: { targetMemoryUsage: 0.8, targetCpuUsage: 0.9 } };
 
 const runCreateWorker = async ( overrides = {} ) => {
   Object.assign( configValues, defaultConfigs, overrides );
-  await createWorker( { connection, workflowBundle, activities, sinks, workflows } );
+  await createWorker( { connection, workflowBundle, activities, workflows } );
   return workerCreateMock.mock.calls[0][0];
 };
 
@@ -50,12 +53,13 @@ describe( 'worker/worker_initializer', () => {
   beforeEach( () => {
     vi.clearAllMocks();
     workerCreateMock.mockResolvedValue( worker );
+    Object.assign( instrumentation, { interceptors: { activity: [], workflow: [] }, sinks: {} } );
   } );
 
   it( 'returns the created worker', async () => {
     Object.assign( configValues, defaultConfigs );
 
-    await expect( createWorker( { connection, workflowBundle, activities, sinks, workflows } ) ).resolves.toBe( worker );
+    await expect( createWorker( { connection, workflowBundle, activities, workflows } ) ).resolves.toBe( worker );
   } );
 
   it( 'creates the worker from the bundle on the catalog task queue, omitting the options deferred to @temporalio/worker', async () => {
@@ -110,6 +114,16 @@ describe( 'worker/worker_initializer', () => {
       useHeartbeat: activityHeartbeatEnabled,
       heartbeatMs: activityHeartbeatIntervalMs
     } );
+  } );
+
+  it( 'adds the instrumentation sinks, and its activity interceptors before ours so they run outermost', async () => {
+    const otelInterceptor = () => ( {} );
+    Object.assign( instrumentation, { interceptors: { activity: [ otelInterceptor ], workflow: [] }, sinks: { exporter: { name: 'exporter' } } } );
+
+    const options = await runCreateWorker();
+
+    expect( options.sinks ).toStrictEqual( { name: 'sinks', exporter: { name: 'exporter' } } );
+    expect( options.interceptors.activity ).toStrictEqual( [ otelInterceptor, expect.any( Function ) ] );
   } );
 
   it( 'does not log tuner options when no tuner is configured', async () => {
