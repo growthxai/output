@@ -36,6 +36,8 @@ export interface EvaluatorResult {
   criticality: Criticality;
   confidence?: number;
   reasoning?: string;
+  /** Message from an evaluator that failed to complete. */
+  error?: string;
   feedback?: unknown[];
 }
 
@@ -45,6 +47,7 @@ export const EvaluatorResultSchema: z.ZodType<EvaluatorResult> = z.object( {
   criticality: CriticalitySchema,
   confidence: z.number().optional(),
   reasoning: z.string().optional(),
+  error: z.string().optional(),
   feedback: z.array( z.any() ).optional()
 } );
 
