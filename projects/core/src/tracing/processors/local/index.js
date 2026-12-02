@@ -1,15 +1,19 @@
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, createWriteStream } from 'node:fs';
+import { appendFileSync, mkdirSync, lstatSync, readFileSync, rmSync, createWriteStream } from 'node:fs';
+import { opendir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'url';
 import buildTraceTree from '../../tools/build_trace_tree.js';
 import { EOL } from 'node:os';
 import { JsonStreamStringify } from 'json-stream-stringify';
+import { createChildLogger } from '#logger';
 
 import { pipeline } from 'stream/promises';
 
 const __dirname = dirname( fileURLToPath( import.meta.url ) );
 
-const tempFilesTTL = 1000 * 60 * 60 * 24 * 7; // 1 week in milliseconds
+const cleanupIntervalMs = 60 * 60 * 1000;
+const tempFilesTtlMs = 7 * 24 * cleanupIntervalMs;
+const log = createChildLogger( 'Local Tracing' );
 
 // Retrieves the caller path from the standard args used to start workflows
 const callerDir = process.argv[2];
@@ -38,14 +42,29 @@ const addEntry = ( entry, path ) => appendFileSync( path, JSON.stringify( entry 
  */
 const getEntries = path => readFileSync( path, 'utf-8' ).split( EOL ).slice( 0, -1 ).map( v => JSON.parse( v ) );
 
-/**
- * Deletes old accumulation files
- * @param {number} [threshold] Timestamp in ms epoch. All files below this date are considered old
- */
-const cleanupOldTempFiles = ( threshold = Date.now() - tempFilesTTL ) =>
-  readdirSync( tempTraceFilesDir )
-    .filter( f => +f.split( '_' )[0] < threshold )
-    .forEach( f => rmSync( join( tempTraceFilesDir, f ) ) );
+const maintainTempFiles = async () => {
+  const threshold = Date.now() - tempFilesTtlMs;
+  try {
+    const dir = await opendir( tempTraceFilesDir );
+    for await ( const entry of dir ) {
+      if ( !entry.isFile() || !/^\d+_.+\.trace$/.test( entry.name ) ) {
+        continue;
+      }
+
+      const path = join( tempTraceFilesDir, entry.name );
+      // Check and remove in the same turn so appends in this worker cannot interleave.
+      const stats = lstatSync( path, { throwIfNoEntry: false } );
+      if ( stats?.isFile() && stats.mtimeMs < threshold ) {
+        rmSync( path, { force: true } );
+      }
+    }
+  } catch ( error ) {
+    log.warn( 'Failed to clean up expired local trace journals', { error: error.message } );
+  }
+  setTimeout( maintainTempFiles, cleanupIntervalMs ).unref();
+};
+
+const state = { initialCleanup: null };
 
 /**
  * Resolves the deep folder structure that stores a workflow trace.
@@ -94,7 +113,7 @@ const buildTraceFilename = ( { startTime, workflowId } ) => {
  */
 export const init = () => {
   mkdirSync( tempTraceFilesDir, { recursive: true } );
-  cleanupOldTempFiles();
+  return state.initialCleanup ??= maintainTempFiles();
 };
 
 /**

@@ -37,6 +37,8 @@ OUTPUT_TRACE_LOCAL_ON=true
 
 Trace files appear at `logs/runs/<workflowName>/<timestamp>_<workflowId>.json` under your project root.
 
+The worker keeps temporary event journals to assemble traces as events arrive. At startup and hourly thereafter, it removes journals that have been inactive for more than seven days. Manage the JSON files under `logs/runs/` through your project's log retention.
+
 **Local + remote:**
 
 ```bash

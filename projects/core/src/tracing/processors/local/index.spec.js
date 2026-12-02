@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // In-memory fs mock store
-const store = { files: new Map() };
+const store = { files: new Map(), entries: [] };
 const mkdirSyncMock = vi.fn();
 const writeFileSyncMock = vi.fn();
 const appendFileSyncMock = vi.fn( ( path, data ) => {
@@ -9,19 +9,23 @@ const appendFileSyncMock = vi.fn( ( path, data ) => {
   store.files.set( path, prev + data );
 } );
 const readFileSyncMock = vi.fn( path => store.files.get( path ) ?? '' );
-const readdirSyncMock = vi.fn( () => [] );
+const opendirMock = vi.fn();
+const lstatSyncMock = vi.fn();
 const rmSyncMock = vi.fn();
 const createWriteStreamMock = vi.fn( path => ( { path } ) );
+const logWarnMock = vi.fn();
 
 vi.mock( 'node:fs', () => ( {
   mkdirSync: mkdirSyncMock,
   writeFileSync: writeFileSyncMock,
   appendFileSync: appendFileSyncMock,
   readFileSync: readFileSyncMock,
-  readdirSync: readdirSyncMock,
+  lstatSync: lstatSyncMock,
   rmSync: rmSyncMock,
   createWriteStream: createWriteStreamMock
 } ) );
+vi.mock( 'node:fs/promises', () => ( { opendir: opendirMock } ) );
+vi.mock( '#logger', () => ( { createChildLogger: () => ( { warn: logWarnMock } ) } ) );
 
 const pipelineMock = vi.fn( async ( source, destination ) => {
   const chunks = [];
@@ -56,6 +60,8 @@ vi.mock( '../../tools/build_trace_tree.js', () => ( { default: buildTraceTreeMoc
 const rootStart = ( runId, ts ) => ( { id: runId, action: 'start', timestamp: ts } );
 const rootEnd = ( runId, ts ) => ( { id: runId, action: 'end', timestamp: ts } );
 const childTick = ( id, ts ) => ( { id, action: 'tick', timestamp: ts } );
+const dirEntry = ( name, isFile = true ) => ( { name, isFile: () => isFile } );
+const hourMs = 60 * 60 * 1000;
 
 describe( 'tracing/processors/local', () => {
   const startTime = Date.parse( '2020-01-02T03:04:05.678Z' );
@@ -68,26 +74,96 @@ describe( 'tracing/processors/local', () => {
 
   beforeEach( () => {
     vi.clearAllMocks();
+    vi.resetModules();
+    vi.useFakeTimers( { toFake: [ 'setTimeout', 'Date' ] } );
     store.files.clear();
+    store.entries = [];
+    lstatSyncMock.mockReset();
+    opendirMock.mockReset().mockImplementation( async () => ( {
+      async *[Symbol.asyncIterator]() {
+        yield* store.entries;
+      }
+    } ) );
     process.argv[2] = '/tmp/project';
     delete process.env.OUTPUT_TRACE_HOST_PATH;
   } );
 
-  it( 'init(): creates temp dir and cleans up old files', async () => {
+  afterEach( () => {
+    vi.useRealTimers();
+  } );
+
+  it( 'init(): expires inactive journals and keeps recently updated ones', async () => {
     const { init } = await import( './index.js' );
 
     const now = Date.now();
-    readdirSyncMock.mockReturnValue( [ `${now - ( 8 * 24 * 60 * 60 * 1000 )}_old.trace`, `${now}_new.trace` ] );
+    const old = now - ( 8 * 24 * hourMs );
+    store.entries = [
+      dirEntry( `${old}_inactive.trace` ),
+      dirEntry( `${old}_active.trace` ),
+      dirEntry( `${old}_gone.trace` ),
+      dirEntry( `${old}_directory.trace`, false ),
+      dirEntry( `${old}_finished.json` )
+    ];
+    lstatSyncMock
+      .mockReturnValueOnce( { isFile: () => true, mtimeMs: old } )
+      .mockReturnValueOnce( { isFile: () => true, mtimeMs: now } )
+      .mockReturnValueOnce( undefined );
 
-    init();
+    await init();
 
     expect( mkdirSyncMock ).toHaveBeenCalledWith( expect.stringMatching( /temp\/traces$/ ), { recursive: true } );
+    expect( lstatSyncMock ).toHaveBeenCalledTimes( 3 );
     expect( rmSyncMock ).toHaveBeenCalledTimes( 1 );
+    expect( rmSyncMock ).toHaveBeenCalledWith( expect.stringContaining( `${old}_inactive.trace` ), { force: true } );
+  } );
+
+  it( 'sweeps journals after they expire while the worker is idle', async () => {
+    const { init } = await import( './index.js' );
+    const mtimeMs = Date.now() - ( 7 * 24 * hourMs ) + ( hourMs / 2 );
+    store.entries = [ dirEntry( `${mtimeMs}_idle.trace` ) ];
+    lstatSyncMock.mockReturnValue( { isFile: () => true, mtimeMs } );
+
+    await Promise.all( [ init(), init() ] );
+    expect( rmSyncMock ).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync( hourMs );
+    expect( rmSyncMock ).toHaveBeenCalledTimes( 1 );
+    expect( opendirMock ).toHaveBeenCalledTimes( 2 );
+  } );
+
+  it( 'retries the sweep after a filesystem error', async () => {
+    const { init } = await import( './index.js' );
+    opendirMock.mockRejectedValueOnce( new Error( 'directory unavailable' ) );
+
+    await init();
+    expect( logWarnMock ).toHaveBeenCalledWith( 'Failed to clean up expired local trace journals', {
+      error: 'directory unavailable'
+    } );
+    await vi.advanceTimersByTimeAsync( hourMs );
+    expect( opendirMock ).toHaveBeenCalledTimes( 2 );
+  } );
+
+  it( 'keeps recent root events available when a late child error rewrites the trace', async () => {
+    const { exec, init } = await import( './index.js' );
+    await init();
+    await exec( { traceInfo, entry: rootStart( traceInfo.runId, startTime ) } );
+    await exec( { traceInfo, entry: rootEnd( traceInfo.runId, startTime + 1 ) } );
+
+    store.entries = [ dirEntry( `${startTime}_${traceInfo.runId}.trace` ) ];
+    lstatSyncMock.mockReturnValue( { isFile: () => true, mtimeMs: Date.now() } );
+    await vi.advanceTimersByTimeAsync( hourMs );
+    expect( rmSyncMock ).not.toHaveBeenCalled();
+
+    const lateError = { id: 'step-1', action: 'error', timestamp: startTime + 2 };
+    await exec( { traceInfo, entry: lateError } );
+    expect( buildTraceTreeMock ).toHaveBeenLastCalledWith( [
+      rootStart( traceInfo.runId, startTime ), rootEnd( traceInfo.runId, startTime + 1 ), lateError
+    ] );
   } );
 
   it( 'exec(): appends each entry and writes aggregated tree once on root workflow end', async () => {
     const { exec, init } = await import( './index.js' );
-    init();
+    await init();
 
     await exec( { traceInfo, entry: rootStart( traceInfo.runId, startTime ) } );
     await exec( { traceInfo, entry: childTick( 'child-1', startTime + 1 ) } );
@@ -105,7 +181,7 @@ describe( 'tracing/processors/local', () => {
 
   it( 'exec(): does not build or write on non-flush entries', async () => {
     const { exec, init } = await import( './index.js' );
-    init();
+    await init();
 
     await exec( { traceInfo, entry: rootStart( traceInfo.runId, startTime ) } );
     await exec( { traceInfo, entry: childTick( 'child-1', startTime + 1 ) } );
@@ -118,7 +194,7 @@ describe( 'tracing/processors/local', () => {
 
   it( 'exec(): flushes on error action before root end', async () => {
     const { exec, init } = await import( './index.js' );
-    init();
+    await init();
 
     await exec( { traceInfo, entry: rootStart( traceInfo.runId, startTime ) } );
     await exec( { traceInfo, entry: { id: 'step-1', action: 'error', timestamp: startTime + 1 } } );
@@ -149,7 +225,7 @@ describe( 'tracing/processors/local', () => {
 
     process.env.OUTPUT_TRACE_HOST_PATH = '/host/path/logs';
 
-    init();
+    await init();
 
     await exec( { traceInfo, entry: rootStart( traceInfo.runId, startTime ) } );
     await exec( { traceInfo, entry: rootEnd( traceInfo.runId, startTime + 1 ) } );
@@ -180,7 +256,7 @@ describe( 'tracing/processors/local', () => {
 
     process.env.OUTPUT_TRACE_HOST_PATH = '/Users/ben/project/logs';
 
-    init();
+    await init();
 
     const testTraceInfo = {
       ...traceInfo,
