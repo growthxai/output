@@ -9,6 +9,7 @@ vi.mock( '#bus', () => ( { stepEventBus: { emit: vi.fn() } } ) );
 vi.mock( '#runtime_logger', () => ( { Logger: { warn: vi.fn() } } ) );
 
 import { addEventActionWithContext, EventAction } from '#tracing';
+import { BusEventType } from '#consts';
 import { stepEventBus } from '#bus';
 import { Logger } from '#runtime_logger';
 import { HTTPRequestCost, addRequestCost } from './cost.js';
@@ -21,7 +22,7 @@ const expectCostRecorded = ( requestId, total ) => {
   expect( send ).toHaveBeenCalledWith( EventAction.ADD_ATTR, { id: requestId, details: expect.any( HTTPRequestCost ) } );
   const attribute = send.mock.calls[0][1].details;
   expect( attribute ).toMatchObject( { type: 'http:request:cost', requestId, total } );
-  expect( bus.emit ).toHaveBeenCalledWith( 'sdk:cost:http:request', attribute );
+  expect( bus.emit ).toHaveBeenCalledWith( BusEventType.HTTP_COST, attribute );
 };
 
 describe( 'addRequestCost', () => {

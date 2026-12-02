@@ -7,6 +7,7 @@ import { addEventActionWithContext, EventAction } from '#tracing';
 import { Logger } from '#runtime_logger';
 import { convertCostToLegacy } from './legacy_cost_attribute.js';
 import { parseRequestDetails } from './request_details.js';
+import { BusEventType } from '#consts';
 
 /**
  * Collects the usage of a single LLM call and bills it once.
@@ -79,10 +80,14 @@ export class Metering {
 
   #emitEvents() {
     if ( this.#attributes.usage ) {
-      stepEventBus.emit( 'sdk:llm:generation:metering', structuredClone( { cost: this.#attributes.cost, usage: this.#attributes.usage } ) );
+      stepEventBus.emit( BusEventType.LLM_METERING, structuredClone( {
+        callId: this.#traceId,
+        cost: this.#attributes.cost,
+        usage: this.#attributes.usage
+      } ) );
     }
     if ( this.#attributes.legacy ) {
-      stepEventBus.emit( 'sdk:cost:llm:request', structuredClone( this.#attributes.legacy ) );
+      stepEventBus.emit( BusEventType.LLM_COST_LEGACY, structuredClone( this.#attributes.legacy ) );
     }
   }
 
@@ -120,12 +125,14 @@ export class Metering {
    *
    * @param {object} [response] - AI SDK response, whose aggregate usage and steps take precedence
    *   over the recorded steps; omitted by the paths that end without one
-   * @returns {void}
+   * @returns {object} The generate attributes: cost and usage
    */
   bill = ( response = null ) => {
     if ( this.#billed ) {
-      return;
+      return structuredClone( { cost: this.#attributes.cost, usage: this.#attributes.usage } );
     }
+
+    const emptyResponse = { cost: null, usage: null };
 
     try {
       const duration = Math.ceil( performance.now() - this.#startedAt );
@@ -134,7 +141,7 @@ export class Metering {
       const usage = response?.usage;
 
       if ( !usage && steps.length === 0 ) {
-        return;
+        return emptyResponse;
       }
 
       const requestsHeaders = steps.length > 0 ?
@@ -148,8 +155,11 @@ export class Metering {
       this.#attachAttributes();
       this.#emitEvents();
 
+      return structuredClone( { cost: this.#attributes.cost, usage: this.#attributes.usage } );
+
     } catch ( error ) {
       Logger.error( 'Metering failed', { namespace: 'LLM', error: error?.message || String( error ) } );
+      return emptyResponse;
     }
   };
 

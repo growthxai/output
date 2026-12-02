@@ -126,7 +126,7 @@ You create spans with the OpenTelemetry API, and Output places them in the trace
 |---------------------------|----------------|
 | A step or evaluator | Under that attempt's `RunActivity:<workflow>#<step>` span. |
 | `onActivityStart`, `onActivityEnd`, `onActivityError`, and `onError` for a step | Under the step's `RunActivity` span. |
-| `on()` listeners, for events emitted while a step runs, such as `http:request` or your own `emit()` calls | Under the span that was active when the event was emitted, usually the step's `RunActivity` span. |
+| `onHttpRequest`, `onHttpCost`, `onLLMRequest`, `onLLMMetering`, and `on()` listeners, for events emitted while a step runs, such as an HTTP request or your own `emit()` calls | Under the span that was active when the event was emitted, usually the step's `RunActivity` span. |
 | `onWorkflowStart`, `onWorkflowEnd`, `onWorkflowError`, and `onError` for a workflow or the worker | The root of a new trace. |
 
 Install the OpenTelemetry API in your project:

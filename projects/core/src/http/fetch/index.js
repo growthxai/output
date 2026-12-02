@@ -3,6 +3,7 @@ import { logRequest, logResponse, logError, logFailure } from './logger.js';
 import { emitSuccess, emitError, emitFailure } from './events.js';
 import { addRequestIdToResponse } from '../request_tag.js';
 import * as undici from 'undici';
+import { serializeError } from '#helpers/error_serializer';
 
 /* Ignore HTTP/2. Check: https://github.com/growthxai/output/issues/299 */
 const customDispatcher = new undici.EnvHttpProxyAgent( { allowH2: false } );
@@ -72,7 +73,7 @@ export const outputFetch = async ( input, init ) => {
   } catch ( error ) {
     const durationMs = Date.now() - startedAt;
     logFailure( { requestId, error } );
-    emitFailure( { requestId, method, url, durationMs } );
+    emitFailure( { requestId, method, url, error: serializeError( error ), durationMs } );
     throw error;
   }
 };

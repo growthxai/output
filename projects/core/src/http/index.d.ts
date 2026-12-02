@@ -1,4 +1,4 @@
-/** Payload of the `http:request` event */
+/** Payload received by `onHttpRequest()` handlers */
 export type HttpRequestEvent = {
   requestId: string;
   method: string;
@@ -6,9 +6,11 @@ export type HttpRequestEvent = {
   status: number | undefined;
   durationMs: number;
   outcome: 'success' | 'error' | 'failure';
+  /** Present when `outcome` is `'failure'`. The error serialized to a plain object, keeping `name`, `message`, `stack`, `cause` and other diagnostic fields. */
+  error?: { name?: string; message?: string; [key: string]: unknown };
 };
 
-/** Payload of the `cost:http:request` event */
+/** Payload received by `onHttpCost()` handlers */
 export type HttpRequestCostEvent = {
   type: 'http:request:cost';
   requestId: string;

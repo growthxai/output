@@ -18,8 +18,8 @@ export const isPlainObject = v =>
 export const clone = v => {
   try {
     return JSON.parse( JSON.stringify( v ) );
-  } catch {
-    return v;
+  } catch ( error ) {
+    return error?.message ?? error?.name ?? String( error );
   }
 };
 

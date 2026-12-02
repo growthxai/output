@@ -46,6 +46,7 @@ vi.mock( '#bus', () => ( {
 
 import { addEventActionWithContext, EventAction } from '#tracing';
 import { stepEventBus } from '#bus';
+import { BusEventType } from '#consts';
 import { Metering } from './metering.js';
 
 const traceId = 'generateText-9000000000-a1b2c3d4';
@@ -344,10 +345,10 @@ describe( 'Metering', () => {
 
     metering.bill( { usage: { inputTokens: 2 }, steps: [] } );
 
-    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ 'sdk:llm:generation:metering', 'sdk:cost:llm:request' ] );
+    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ BusEventType.LLM_METERING, BusEventType.LLM_COST_LEGACY ] );
 
     const [ [ , meteringPayload ], [ , legacyPayload ] ] = stepEventBus.emit.mock.calls;
-    expect( meteringPayload ).toEqual( { cost: mockCost, usage: mockUsage } );
+    expect( meteringPayload ).toEqual( { callId: traceId, cost: mockCost, usage: mockUsage } );
     expect( meteringPayload.usage ).not.toBe( mockUsage );
     expect( legacyPayload ).toEqual( mockLegacyCost );
     expect( legacyPayload ).not.toBe( mockLegacyCost );
@@ -362,6 +363,30 @@ describe( 'Metering', () => {
     expect( mocks.parseLLMUsage ).toHaveBeenCalledTimes( 1 );
     expect( stepEventBus.emit ).toHaveBeenCalledTimes( 2 );
     expect( addEventActionWithContext ).toHaveBeenCalledTimes( 3 );
+  } );
+
+  it( 'returns a copy of the billed cost and usage', () => {
+    const metering = new Metering( { traceId, prompt } );
+
+    const billed = metering.bill( { usage: { inputTokens: 2 }, steps: [] } );
+
+    expect( billed ).toEqual( { cost: mockCost, usage: mockUsage } );
+    expect( billed.cost ).not.toBe( metering.attributes.cost );
+    expect( billed.usage ).not.toBe( metering.attributes.usage );
+  } );
+
+  it( 'returns the same cost and usage on later calls', () => {
+    const metering = new Metering( { traceId, prompt } );
+
+    metering.bill( { usage: { inputTokens: 2 }, steps: [] } );
+
+    expect( metering.bill() ).toEqual( { cost: mockCost, usage: mockUsage } );
+  } );
+
+  it( 'returns null cost and usage when there is nothing to bill', () => {
+    const metering = new Metering( { traceId, prompt } );
+
+    expect( metering.bill() ).toEqual( { cost: null, usage: null } );
   } );
 
   it( 'ignores records that arrive after billing', () => {
@@ -441,7 +466,7 @@ describe( 'Metering', () => {
     expect( mocks.calculateLegacyCosts ).not.toHaveBeenCalled();
     expect( mocks.convertCostToLegacy ).not.toHaveBeenCalled();
     expect( attributesOf( addEventActionWithContext.mock.calls ) ).toEqual( [ mockUsage, mockProviderCost ] );
-    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ 'sdk:llm:generation:metering' ] );
+    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ BusEventType.LLM_METERING ] );
     expect( metering.attributes ).toEqual( { usage: mockUsage, cost: mockProviderCost, legacy: null } );
   } );
 
@@ -503,8 +528,8 @@ describe( 'Metering', () => {
 
     expect( mocks.convertCostToLegacy ).not.toHaveBeenCalled();
     expect( attributesOf( addEventActionWithContext.mock.calls ) ).toEqual( [ mockUsage ] );
-    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ 'sdk:llm:generation:metering' ] );
-    expect( stepEventBus.emit.mock.calls[0][1] ).toEqual( { cost: null, usage: mockUsage } );
+    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ BusEventType.LLM_METERING ] );
+    expect( stepEventBus.emit.mock.calls[0][1] ).toEqual( { callId: traceId, cost: null, usage: mockUsage } );
   } );
 
   it( 'skips the legacy payload when the conversion yields nothing', () => {
@@ -514,7 +539,7 @@ describe( 'Metering', () => {
     metering.bill( { usage: { inputTokens: 2 }, steps: [] } );
 
     expect( attributesOf( addEventActionWithContext.mock.calls ) ).toEqual( [ mockUsage, mockCost ] );
-    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ 'sdk:llm:generation:metering' ] );
+    expect( eventNames( stepEventBus.emit.mock.calls ) ).toEqual( [ BusEventType.LLM_METERING ] );
   } );
 
   it( 'never throws when parsing the usage fails', () => {
@@ -524,7 +549,7 @@ describe( 'Metering', () => {
     const metering = new Metering( { traceId, prompt } );
 
     metering.recordStep( step( 2 ) );
-    expect( metering.bill() ).toBeUndefined();
+    expect( metering.bill() ).toEqual( { cost: null, usage: null } );
 
     expect( mocks.logger.error ).toHaveBeenCalledWith( 'Metering failed', { namespace: 'LLM', error: 'bad usage' } );
     expect( stepEventBus.emit ).not.toHaveBeenCalled();
@@ -535,7 +560,7 @@ describe( 'Metering', () => {
     mocks.calculateCosts.mockThrowOnce( new Error( 'pricing unavailable' ) );
     const metering = new Metering( { traceId, prompt } );
 
-    expect( metering.bill( { usage: { inputTokens: 2 }, steps: [] } ) ).toBeUndefined();
+    expect( metering.bill( { usage: { inputTokens: 2 }, steps: [] } ) ).toEqual( { cost: null, usage: null } );
 
     expect( mocks.logger.error ).toHaveBeenCalledWith( 'Metering failed', { namespace: 'LLM', error: 'pricing unavailable' } );
     expect( stepEventBus.emit ).not.toHaveBeenCalled();

@@ -180,41 +180,46 @@ const isCost = attribute instanceof HTTPRequestCost;
 
 ## Request Events
 
-Every call made through `outputFetch` or a client returned by `createKyClient` emits an **`http:request`** hook event — independent of whether you attach a cost. Subscribe to it with [`on`](/packages/core#hooks) for logging, alerting, or per-vendor metrics:
+Every call made through `outputFetch` or a client returned by `createKyClient` emits a request hook event — independent of whether you attach a cost. Subscribe to it with [`onHttpRequest`](/packages/core#hooks) for logging, alerting, or per-vendor metrics:
 
 ```typescript
-import { on } from '@outputai/core/hooks';
-import type { HttpRequestEvent } from '@outputai/core/http';
+import { onHttpRequest } from '@outputai/core/hooks';
 
-on<HttpRequestEvent>( 'http:request', async ( { eventId, workflowDetails, payload } ) => {
-  if (!workflowDetails || !payload) {
+onHttpRequest( async ( { eventId, workflowDetails, payload } ) => {
+  if (!workflowDetails) {
     return;
   }
 
   console.log( `[${payload.outcome}] ${payload.method} ${payload.url} ${payload.status ?? '-'} ${payload.durationMs}ms`, {
     eventId,
-    workflowId: workflowDetails.workflowId
+    workflowId: workflowDetails.workflowId,
+    error: payload.error?.message
   } );
 } );
 ```
+
+<Warning>
+`on( 'http:request', handler )` is deprecated and logs a warning. Replace it with `onHttpRequest( handler )`; the payload is the same.
+</Warning>
 
 The handler receives an event envelope. Request-specific fields are available under `payload`:
 
 | Field | Description |
 |-------|-------------|
-| `eventId` | UUID v4 stamped per emit. Stable per-emit idempotency key — `http:request` and `cost:http:request` for the same fetch get distinct `eventId`s, so dedup keyed on `eventId` won't collapse the two. |
+| `eventId` | UUID v4 stamped per emit. Stable per-emit idempotency key — the `onHttpRequest` and `onHttpCost` events for the same fetch get distinct `eventId`s, so dedup keyed on `eventId` won't collapse the two. |
 | `eventDate` | Millisecond epoch timestamp for when the event was emitted. |
 | `activityInfo?` | Temporal [`activity.Info`](https://typescript.temporal.io/api/interfaces/activity.Info) when the request is made in an activity context. |
 | `workflowDetails?` | Output's serializable subset of Temporal [`workflow.WorkflowInfo`](https://typescript.temporal.io/api/interfaces/workflow.WorkflowInfo), when available. |
 | `outputActivityKind?` | Output activity kind when available. Possible values are `step`, `evaluator`, and `internal_step`. |
-| `payload.requestId` | UUID generated per request inside `@outputai/core/http`. Shared between the matching `http:request` and `cost:http:request` events for cross-event correlation. |
+| `payload.requestId` | UUID generated per request inside `@outputai/core/http`. Shared between the matching `onHttpRequest` and `onHttpCost` events for cross-event correlation. |
 | `payload.method` | HTTP method (uppercase). |
 | `payload.url` | Absolute request URL. |
 | `payload.status` | HTTP status code; `undefined` on network failure. |
 | `payload.durationMs` | Elapsed time from request issuance to response (or failure), in milliseconds. |
 | `payload.outcome` | One of `'success'` (2xx-3xx), `'error'` (status >= 400), `'failure'` (DNS / timeout / abort). |
+| `payload.error?` | Present on `'failure'`. The error serialized to a plain object with `name`, `message`, `stack`, `cause`, and other diagnostic fields. Credentials, headers, and request or response objects are dropped. |
 
-The event fires for **every** call — success, non-2xx responses, and network failures alike. The existing [`cost:http:request`](/costs/cost-events#http-request-cost) event is unchanged and continues to fire only when you call `addRequestCost`.
+The event fires for **every** call — success, non-2xx responses, and network failures alike. The [`onHttpCost`](/costs/cost-events#http-request-cost) event fires only when you call `addRequestCost`.
 
 ## Attaching Request Cost
 
@@ -241,7 +246,7 @@ response.body?.cancel();
 
 `addRequestCost` only works with responses returned by `outputFetch` or `createKyClient`. If the response did not come from this package, the function safely no-ops and logs a warning.
 
-It also emits a **`cost:http:request`** hook event through the same hooks system as [LLM generation metering](/costs/cost-events#llm-generation-metering). For the payload and examples, see [Cost Events - HTTP](/costs/cost-events#http-request-cost).
+It also emits an **`onHttpCost`** hook event through the same hooks system as [LLM generation metering](/costs/cost-events#llm-generation-metering). For the payload and examples, see [Cost Events - HTTP](/costs/cost-events#http-request-cost).
 
 ## Error Handling
 

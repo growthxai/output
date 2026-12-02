@@ -233,8 +233,10 @@ describe( 'instrumented_fetch/index', () => {
         requestId: FIXED_REQUEST_ID,
         method: 'GET',
         url: `${MOCK_ORIGIN}/boom`,
+        error: expect.objectContaining( { name: 'TypeError', message: 'fetch failed' } ),
         durationMs: expect.any( Number )
       } );
+      expect( eventsMock.emitFailure.mock.calls[0][0].error ).not.toBeInstanceOf( Error );
     } );
 
     it( 'fails when no mock matches (disabled net)', async () => {

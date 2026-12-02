@@ -7,6 +7,7 @@ vi.mock( '#bus', () => ( {
 } ) );
 
 import { stepEventBus } from '#bus';
+import { BusEventType } from '#consts';
 import { emitError, emitFailure, emitSuccess } from './events.js';
 
 const bus = vi.mocked( stepEventBus, true );
@@ -25,7 +26,7 @@ describe( 'instrumented_fetch/events', () => {
       durationMs: 12
     } );
 
-    expect( bus.emit ).toHaveBeenCalledWith( 'sdk:http:request', {
+    expect( bus.emit ).toHaveBeenCalledWith( BusEventType.HTTP_REQUEST, {
       requestId: 'request-success',
       method: 'GET',
       url: 'https://example.com/success',
@@ -44,7 +45,7 @@ describe( 'instrumented_fetch/events', () => {
       durationMs: 23
     } );
 
-    expect( bus.emit ).toHaveBeenCalledWith( 'sdk:http:request', {
+    expect( bus.emit ).toHaveBeenCalledWith( BusEventType.HTTP_REQUEST, {
       requestId: 'request-error',
       method: 'POST',
       url: 'https://example.com/error',
@@ -54,20 +55,24 @@ describe( 'instrumented_fetch/events', () => {
     } );
   } );
 
-  it( 'emits a transport failure without a status', () => {
+  it( 'emits a transport failure with its error and without a status', () => {
+    const error = { name: 'TypeError', message: 'fetch failed' };
+
     emitFailure( {
       requestId: 'request-failure',
       method: 'DELETE',
       url: 'https://example.com/failure',
+      error,
       durationMs: 34
     } );
 
-    expect( bus.emit ).toHaveBeenCalledWith( 'sdk:http:request', {
+    expect( bus.emit ).toHaveBeenCalledWith( BusEventType.HTTP_REQUEST, {
       requestId: 'request-failure',
       method: 'DELETE',
       url: 'https://example.com/failure',
       status: undefined,
       durationMs: 34,
+      error,
       outcome: 'failure'
     } );
   } );

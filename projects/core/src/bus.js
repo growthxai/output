@@ -5,6 +5,7 @@ import { WORKFLOW_CATALOG } from '#consts';
 
 const mainEventBus = new EventEmitter();
 const stepEventBus = new EventEmitter();
+const userEventBus = new EventEmitter();
 
 const getContext = () => {
   const ctx = Storage.load();
@@ -64,5 +65,7 @@ const catalogWfFilter = ( _, payload ) => payload?.workflowDetails?.workflowType
 proxyBus( { bus: mainEventBus, createEnvelope: false, filter: catalogWfFilter } );
 // This receives SDK and user events from within steps, so add context to it
 proxyBus( { bus: stepEventBus, createEnvelope: true } );
+// This is a dedicated user bus
+proxyBus( { bus: userEventBus, createEnvelope: true } );
 
-export { mainEventBus, stepEventBus };
+export { mainEventBus, stepEventBus, userEventBus };

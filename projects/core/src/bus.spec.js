@@ -6,7 +6,7 @@ vi.mock( '#async_storage', () => ( {
   Storage: { load: loadMock }
 } ) );
 
-import { mainEventBus, stepEventBus } from './bus.js';
+import { mainEventBus, stepEventBus, userEventBus } from './bus.js';
 
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACTIVITY_CONTEXT = {
@@ -19,6 +19,7 @@ describe( 'event buses', () => {
   beforeEach( () => {
     mainEventBus.removeAllListeners();
     stepEventBus.removeAllListeners();
+    userEventBus.removeAllListeners();
     loadMock.mockReset();
   } );
 
@@ -191,6 +192,42 @@ describe( 'event buses', () => {
         'extra',
         99
       );
+    } );
+  } );
+
+  describe( 'userEventBus', () => {
+    beforeEach( () => {
+      loadMock.mockReturnValue( ACTIVITY_CONTEXT );
+    } );
+
+    it( 'wraps payloads with event metadata and activity context', () => {
+      const handler = vi.fn();
+      const payload = { foo: 'bar' };
+      userEventBus.on( 'usr:test', handler );
+
+      userEventBus.emit( 'usr:test', payload );
+
+      expect( handler ).toHaveBeenCalledWith( {
+        eventId: expect.stringMatching( UUID_V4_REGEX ),
+        eventDate: expect.any( Number ),
+        ...ACTIVITY_CONTEXT,
+        payload
+      } );
+    } );
+
+    it( 'is isolated from the step event bus', () => {
+      const userHandler = vi.fn();
+      const stepHandler = vi.fn();
+      userEventBus.on( 'shared:event', userHandler );
+      stepEventBus.on( 'shared:event', stepHandler );
+
+      userEventBus.emit( 'shared:event', { from: 'user' } );
+      stepEventBus.emit( 'shared:event', { from: 'step' } );
+
+      expect( userHandler ).toHaveBeenCalledOnce();
+      expect( userHandler.mock.calls[0][0].payload ).toEqual( { from: 'user' } );
+      expect( stepHandler ).toHaveBeenCalledOnce();
+      expect( stepHandler.mock.calls[0][0].payload ).toEqual( { from: 'step' } );
     } );
   } );
 } );

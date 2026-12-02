@@ -34,6 +34,7 @@ vi.mock( '../pricing/cache.js', () => ( {
 
 import { addEventActionWithContext } from '#tracing';
 import { stepEventBus } from '#bus';
+import { BusEventType } from '#consts';
 import { Logger } from '#runtime_logger';
 import { Metering } from './metering.js';
 import { CacheFreshness } from '../consts.js';
@@ -113,7 +114,7 @@ describe( 'Metering with AI SDK response fixtures', () => {
     const [ [ eventName, payload ] ] = stepEventBus.emit.mock.calls;
 
     expect( attached ).toEqual( expect.arrayContaining( [ usage, cost ] ) );
-    expect( eventName ).toBe( 'sdk:llm:generation:metering' );
+    expect( eventName ).toBe( BusEventType.LLM_METERING );
     expect( payload.usage.requestDetails ).toEqual( usage.requestDetails );
     expect( payload.cost.requestDetails ).toEqual( usage.requestDetails );
   } );

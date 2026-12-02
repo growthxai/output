@@ -6,6 +6,9 @@ import textResponseFixture from '../fixtures/text_response_v7_openai.js';
 const mocks = vi.hoisted( () => ( {
   extractSources: vi.fn(),
   serializeImagesFromResponse: vi.fn(),
+  serializeTextResponse: vi.fn(),
+  serializeImageResponse: vi.fn(),
+  emit: vi.fn(),
   mapAiError: vi.fn(),
   randomBytes: vi.fn(),
   logger: { warn: vi.fn(), error: vi.fn() },
@@ -32,8 +35,17 @@ vi.mock( './image.js', () => ( {
   serializeImagesFromResponse: mocks.serializeImagesFromResponse
 } ) );
 
+vi.mock( './response_serializer.js', () => ( {
+  serializeTextResponse: mocks.serializeTextResponse,
+  serializeImageResponse: mocks.serializeImageResponse
+} ) );
+
 vi.mock( './error_handler.js', () => ( {
   mapAiError: mocks.mapAiError
+} ) );
+
+vi.mock( '#bus', () => ( {
+  stepEventBus: { emit: mocks.emit }
 } ) );
 
 vi.mock( 'node:crypto', () => ( {
@@ -51,6 +63,7 @@ vi.mock( './metering.js', () => ( {
       this.recordStep = vi.fn();
       this.bill = vi.fn( () => {
         this.attributes.cost = mocks.billedCost;
+        return { cost: mocks.billedCost, usage: null };
       } );
       mocks.meterings.push( this );
     }
@@ -68,9 +81,13 @@ vi.mock( '#tracing', async importOriginal => {
   return { ...original, addEventActionWithContext: ( action, payload ) => spyByAction[action]( payload ) };
 } );
 
+import { BusEventType } from '#consts';
 import { wrapImageGeneration, wrapStream, wrapTextGeneration } from './wrap.js';
 
 const tracing = mocks.tracing;
+
+/** Payloads of the llm request events, in emit order */
+const requestEvents = () => mocks.emit.mock.calls.filter( ( [ name ] ) => name === BusEventType.LLM_REQUEST ).map( ( [ , payload ] ) => payload );
 
 const clone = value => structuredClone( value );
 const textResponse = () => clone( textResponseFixture );
@@ -88,6 +105,8 @@ const prompt = {
 const mockCost = { type: 'llm:generation:cost', total: 0.001, items: [] };
 const mappedError = new Error( 'mapped' );
 const serializedImages = [ { size: 1234, mediaType: 'image/png' } ];
+const serializedText = { steps: [ { content: [ { type: 'text', text: 'hello' } ] } ] };
+const serializedImage = { images: serializedImages };
 
 describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
   beforeEach( () => {
@@ -97,6 +116,8 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
     mocks.billedCost = mockCost;
     mocks.extractSources.mockReturnValue( [] );
     mocks.serializeImagesFromResponse.mockReturnValue( serializedImages );
+    mocks.serializeTextResponse.mockReturnValue( serializedText );
+    mocks.serializeImageResponse.mockReturnValue( serializedImage );
     mocks.mapAiError.mockReturnValue( mappedError );
     mocks.randomBytes.mockReturnValue( Buffer.from( 'a1b2c3d4', 'hex' ) );
   } );
@@ -232,8 +253,8 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
       expect( error ).toBeInstanceOf( mocks.FatalError );
       expect( error.message ).toBe( 'AI SDK response handling failed.' );
       expect( error.cause ).toBeInstanceOf( TypeError );
+      expect( error ).not.toBe( mappedError );
       expect( metering().bill ).toHaveBeenCalledOnce();
-      expect( mocks.mapAiError ).not.toHaveBeenCalled();
       expect( tracing.addEventError ).toHaveBeenCalledWith( {
         id: 'generateText-9000000000-a1b2c3d4',
         details: error
@@ -610,7 +631,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
       abortController.abort( new DOMException( 'Too late', 'AbortError' ) );
 
       expect( tracing.addEventError ).toHaveBeenCalledOnce();
-      expect( mocks.mapAiError ).toHaveBeenCalledOnce();
+      expect( requestEvents() ).toHaveLength( 1 );
     } );
 
     it( 'swallows throws from the onError callback', () => {
@@ -737,6 +758,179 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       expect( mocks.mapAiError ).not.toHaveBeenCalled();
       expect( tracing.addEventError ).not.toHaveBeenCalled();
+    } );
+  } );
+
+  describe( 'llm request event', () => {
+    const hooksFrom = ( name, options = {} ) => {
+      const fn = vi.fn( () => ( {} ) );
+      wrapStream( { name, prompt, fn, ...options } );
+      return fn.mock.calls[0][0];
+    };
+
+    it( 'emits a text generation with the serialized response and the billed attributes', async () => {
+      const response = textResponse();
+
+      await wrapTextGeneration( { name: 'generateText', prompt, fn: meteredFn( response ) } );
+
+      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( requestEvents() ).toEqual( [ {
+        callId: 'generateText-9000000000-a1b2c3d4',
+        operation: 'generateText',
+        prompt,
+        response: serializedText,
+        outcome: 'success',
+        attributes: { cost: mockCost, usage: null },
+        durationMs: 0
+      } ] );
+    } );
+
+    it( 'emits a copy of the prompt', async () => {
+      await wrapTextGeneration( { name: 'generateText', prompt, fn: meteredFn( textResponse() ) } );
+
+      expect( requestEvents()[0].prompt ).toEqual( prompt );
+      expect( requestEvents()[0].prompt ).not.toBe( prompt );
+    } );
+
+    it( 'emits a failed text generation with the original error and what was billed', async () => {
+      await wrapTextGeneration( {
+        name: 'Agent.generate',
+        prompt,
+        fn: async () => {
+          throw new Error( 'boom' );
+        }
+      } ).catch( () => {} );
+
+      expect( requestEvents() ).toEqual( [ {
+        callId: 'Agent.generate-9000000000-a1b2c3d4',
+        operation: 'Agent.generate',
+        prompt,
+        error: expect.objectContaining( { message: 'boom' } ),
+        outcome: 'error',
+        attributes: { cost: mockCost, usage: null },
+        durationMs: 0
+      } ] );
+    } );
+
+    it( 'emits only an error when the text response handling fails', async () => {
+      await wrapTextGeneration( { name: 'generateText', prompt, fn: async () => null } ).catch( () => {} );
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'error' } ) ] );
+    } );
+
+    it( 'emits an image generation with the serialized response', async () => {
+      const response = imageResponse();
+
+      await wrapImageGeneration( { name: 'generateImage', prompt, fn: async () => response } );
+
+      expect( mocks.serializeImageResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( {
+        callId: 'generateImage-9000000000-a1b2c3d4',
+        operation: 'generateImage',
+        response: serializedImage,
+        outcome: 'success',
+        attributes: { cost: mockCost, usage: null }
+      } ) ] );
+    } );
+
+    it( 'emits a failed image generation without attributes', async () => {
+      await wrapImageGeneration( {
+        name: 'generateImage',
+        prompt,
+        fn: async () => {
+          throw new Error( 'image boom' );
+        }
+      } ).catch( () => {} );
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'error', attributes: undefined } ) ] );
+    } );
+
+    it( 'emits a stream that ends with the serialized response and the billed attributes', () => {
+      const response = streamResponse();
+      const { onEndHook } = hooksFrom( 'streamText' );
+
+      onEndHook( response );
+
+      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( {
+        callId: 'streamText-9000000000-a1b2c3d4',
+        operation: 'streamText',
+        response: serializedText,
+        outcome: 'success',
+        attributes: { cost: mockCost, usage: null }
+      } ) ] );
+    } );
+
+    it( 'emits a stream success even when the serializer returns nothing', () => {
+      mocks.serializeTextResponse.mockReturnValueOnce( null );
+      const { onEndHook } = hooksFrom( 'streamText' );
+
+      onEndHook( streamResponse() );
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'success', response: null } ) ] );
+    } );
+
+    it( 'emits a stream once when it reports an error and then ends', () => {
+      const { onEndHook, onErrorHook } = hooksFrom( 'streamText' );
+
+      onErrorHook( { error: new Error( 'provider chunk failed' ) } );
+      onEndHook( streamResponse() );
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'error' } ) ] );
+    } );
+
+    it( 'emits a stream once when it ends and its output rejects later', async () => {
+      const original = new Error( 'output did not match schema' );
+      const stream = { output: Promise.reject( original ) };
+      const fn = vi.fn( () => stream );
+
+      wrapStream( { name: 'streamText', prompt, fn } );
+      fn.mock.calls[0][0].onEndHook( streamResponse() );
+      await expect( stream.output ).rejects.toBe( original );
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'success' } ) ] );
+    } );
+
+    it( 'emits a stream once when it errors and its output rejects', async () => {
+      const original = new Error( 'stream failed' );
+      const stream = { output: Promise.reject( original ) };
+      const fn = vi.fn( () => stream );
+
+      wrapStream( { name: 'streamText', prompt, fn } );
+      fn.mock.calls[0][0].onErrorHook( { error: original } );
+      await expect( stream.output ).rejects.toBe( original );
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'error' } ) ] );
+    } );
+
+    it( 'emits a stream timeout as an error with what was billed', () => {
+      const { onAbortHook } = hooksFrom( 'streamText' );
+
+      onAbortHook();
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'error', attributes: { cost: mockCost, usage: null } } ) ] );
+    } );
+
+    it( 'emits a signal abort as an error once, ignoring the later sdk abort hook', () => {
+      const abortController = new AbortController();
+      const { onAbortHook } = hooksFrom( 'streamText', { abortSignal: abortController.signal } );
+
+      abortController.abort( new DOMException( 'Cancelled by caller', 'AbortError' ) );
+      onAbortHook();
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { outcome: 'error', attributes: null } ) ] );
+    } );
+
+    it( 'emits a stream that fails to start as an error', () => {
+      expect( () => wrapStream( {
+        name: 'streamText',
+        prompt,
+        fn: () => {
+          throw new Error( 'create stream' );
+        }
+      } ) ).toThrow();
+
+      expect( requestEvents() ).toEqual( [ expect.objectContaining( { operation: 'streamText', outcome: 'error' } ) ] );
     } );
   } );
 } );

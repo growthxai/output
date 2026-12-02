@@ -1,6 +1,6 @@
 ---
 name: output-dev-cost-hooks
-description: Subscribe to cost events (cost:http:request, llm:generation:metering) to forward LLM and API spend to your own observability system. Use when adding cost/spend logging, building a cost observability integration, or forwarding per-request cost data to an external system.
+description: Subscribe to cost events (onHttpCost, onLLMMetering) to forward LLM and API spend to your own observability system. Use when adding cost/spend logging, building a cost observability integration, or forwarding per-request cost data to an external system.
 allowed-tools: [Read, Write, Edit, Glob]
 ---
 
@@ -25,15 +25,13 @@ This skill is about **project-wide hook registration** for cost data already emi
 
 ```typescript
 // src/cost_hooks.ts
-import { on } from '@outputai/core/hooks';
-import type { HttpRequestCostEvent } from '@outputai/core/http';
-import type { LLMGenerationMeteringEvent } from '@outputai/core/llm';
+import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
 
-on<HttpRequestCostEvent>('cost:http:request', async event => {
+onHttpCost(async event => {
   // handle HTTP cost
 });
 
-on<LLMGenerationMeteringEvent>('llm:generation:metering', async event => {
+onLLMMetering(async event => {
   // handle LLM cost
 });
 ```
@@ -56,11 +54,12 @@ If you'd rather skip the build step, a hook file can also be plain, uncompiled J
 
 ## Events You Can Subscribe To
 
-| Event | Type import | When it fires | Prefer for |
-|-------|-------------|----------------|-------------|
-| `llm:generation:metering` | `LLMGenerationMeteringEvent` from `@outputai/core/llm` | After every LLM generation (text, image, Agent, streaming) that reports usage — including failed calls that got at least partial usage | New LLM cost integrations |
-| `cost:llm:request` | `LLMUsageEvent` from `@outputai/core/llm` | Legacy/compatible LLM cost event, same completion path | Existing handlers only — do not use for new work |
-| `cost:http:request` | `HttpRequestCostEvent` from `@outputai/core/http` | Only when your code (or a client's `afterResponse` hook) calls `addRequestCost(response, total)` | Non-LLM paid API calls |
+| Hook | Payload type | When it fires | Prefer for |
+|------|--------------|----------------|-------------|
+| `onLLMMetering` | `LLMGenerationMeteringEvent` from `@outputai/core/llm` | After every LLM generation (text, image, Agent, streaming) that reports usage — including failed calls that got at least partial usage | LLM cost integrations |
+| `onHttpCost` | `HttpRequestCostEvent` from `@outputai/core/http` | Only when your code (or a client's `afterResponse` hook) calls `addRequestCost(response, total)` | Non-LLM paid API calls |
+
+The hooks are typed, so handlers need no type imports. Do not use `on('llm:generation:metering')`, `on('cost:llm:request')`, or `on('cost:http:request')`: they are deprecated and log a warning. When migrating `on('cost:llm:request')`, note that `onLLMMetering` has a different payload (`payload.cost?.total` instead of `payload.total`).
 
 Every event carries the same envelope: `eventId` (UUID v4, stable idempotency key), `eventDate` (ms epoch), `activityInfo` and `workflowDetails` (present when emitted from within a step/evaluator), `outputActivityKind`, and `payload` (the event-specific data described above).
 
@@ -70,10 +69,8 @@ Use this when spend needs to reach an external observability system over HTTP. F
 
 ```typescript
 // src/cost_hooks.ts
-import { on } from '@outputai/core/hooks';
+import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
 import { credentials } from '@outputai/core/credentials';
-import type { HttpRequestCostEvent } from '@outputai/core/http';
-import type { LLMGenerationMeteringEvent } from '@outputai/core/llm';
 
 // Use plain fetch here, not createKyClient/outputFetch. Handlers run inside
 // the emitting step's async context, so a traced client would add its own
@@ -118,8 +115,8 @@ const redactUrl = (url: string): string => {
   }
 };
 
-on<HttpRequestCostEvent>('cost:http:request', async event => {
-  if (!event.workflowDetails || !event.payload) {
+onHttpCost(async event => {
+  if (!event.workflowDetails) {
     return;
   }
 
@@ -139,8 +136,8 @@ on<HttpRequestCostEvent>('cost:http:request', async event => {
   }
 });
 
-on<LLMGenerationMeteringEvent>('llm:generation:metering', async event => {
-  if (!event.workflowDetails || !event.payload) {
+onLLMMetering(async event => {
+  if (!event.workflowDetails) {
     return;
   }
 
@@ -150,6 +147,7 @@ on<LLMGenerationMeteringEvent>('llm:generation:metering', async event => {
       eventDate: event.eventDate,
       workflowId: event.workflowDetails.workflowId,
       kind: 'llm',
+      callId: event.payload.callId,
       providerId: event.payload.usage.providerId,
       modelId: event.payload.usage.modelId,
       promptName: event.payload.usage.promptName,
@@ -169,10 +167,8 @@ Use this when spend just needs to land in your log platform as structured facets
 
 ```typescript
 // src/cost_hooks.ts
-import { on } from '@outputai/core/hooks';
+import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
 import { Logger } from '@outputai/core';
-import type { HttpRequestCostEvent } from '@outputai/core/http';
-import type { LLMGenerationMeteringEvent } from '@outputai/core/llm';
 
 const log = Logger.createLogger('CostObservability');
 
@@ -185,8 +181,8 @@ const redactUrl = (url: string): string => {
   }
 };
 
-on<HttpRequestCostEvent>('cost:http:request', async event => {
-  if (!event.workflowDetails || !event.payload) {
+onHttpCost(async event => {
+  if (!event.workflowDetails) {
     return;
   }
 
@@ -198,14 +194,15 @@ on<HttpRequestCostEvent>('cost:http:request', async event => {
   });
 });
 
-on<LLMGenerationMeteringEvent>('llm:generation:metering', async event => {
-  if (!event.workflowDetails || !event.payload) {
+onLLMMetering(async event => {
+  if (!event.workflowDetails) {
     return;
   }
 
   log.info('llm_generation_cost', {
     eventId: event.eventId,
     workflowId: event.workflowDetails.workflowId,
+    callId: event.payload.callId,
     providerId: event.payload.usage.providerId,
     modelId: event.payload.usage.modelId,
     promptName: event.payload.usage.promptName,
@@ -219,20 +216,19 @@ on<LLMGenerationMeteringEvent>('llm:generation:metering', async event => {
 ## Handler Safety Rules
 
 - **Handlers are wrapped in try/catch by the framework.** A thrown or rejected handler is caught and logged (e.g. `<eventName> hook error`) and never affects the workflow, the worker, or the request that triggered the event — the same guarantee `onError` handlers get. Adding your own `try/catch` is still worthwhile so a forwarding failure logs with context you control, but it's not required for safety.
-- **Skip incomplete events.** Guard on `event.workflowDetails` and `event.payload` before using them — they're only populated when the event was emitted from within a step/evaluator context; `eventId` and `eventDate`, by contrast, are always present.
+- **Skip events outside a workflow.** Guard on `event.workflowDetails` before using it — it's only populated when the event was emitted from within a step/evaluator context; `eventId`, `eventDate`, and `payload`, by contrast, are always present.
 - **Redact before logging or sending URLs.** Some third-party APIs embed API keys or tokens in query strings. Strip the query string (and any path segments you know carry secrets) before it leaves the process.
 - **Use `eventId` as an idempotency key** when forwarding to a system that might receive the same event more than once (e.g. retried delivery).
 - **Expect one event per attempt.** A step or evaluator that retries emits one cost event per attempt — that's correct, since each attempt is a real billed call.
 - **Group by prompt and correlate with the provider using `requestDetails`.** `payload.usage` and `payload.cost` both carry `promptName` and `requestDetails` (`ids`, `count`, `duration` in milliseconds). `ids` holds the provider request IDs in request order and is empty when the provider exposes none (for example Google Vertex), so do not assume `ids.length === count`. Both fields are optional in the types because traces recorded before they existed lack them; events always carry them.
-- **Prefer `llm:generation:metering` over `cost:llm:request`** for new integrations; the legacy event's shape is frozen and misses newer cost types (e.g. tool/grounding charges).
+- **Correlate with the call using `callId`.** `onLLMMetering` and `onLLMRequest` (which carries the prompt and the response) share the same `payload.callId` for a call.
 
 ## Verification Checklist
 
 - [ ] Hook file registered in `outputai.hookFiles` in `package.json`, pointing at the **built** `.js` path (`dist/...`), not the `.ts` source
-- [ ] Hook file imports `on` from `@outputai/core/hooks`
-- [ ] Handlers guard on missing `workflowDetails` / `payload`
+- [ ] Hook file imports `onHttpCost` / `onLLMMetering` from `@outputai/core/hooks`, not the deprecated `on('cost:http:request')`, `on('llm:generation:metering')`, or `on('cost:llm:request')`
+- [ ] Handlers guard on missing `workflowDetails`
 - [ ] URLs are redacted (query string stripped) before logging or forwarding
-- [ ] `llm:generation:metering` used instead of legacy `cost:llm:request` for new work
 
 ## Related Skills
 
