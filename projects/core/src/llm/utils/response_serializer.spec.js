@@ -11,7 +11,7 @@ vi.mock( '#runtime_logger', () => ( {
   Logger: mocks.logger
 } ) );
 
-import { serializeImageResponse, serializeTextResponse } from './response_serializer.js';
+import { serializeImageResponse, serializeResponse, serializeTextResponse } from './response_serializer.js';
 
 /** PNG signature (8 bytes) encoded as base64, so the sdk detects the media type */
 const pngBase64 = 'iVBORw0KGgo=';
@@ -233,5 +233,40 @@ describe( 'serializeImageResponse', () => {
   it( 'returns null and logs when serialization fails', () => {
     expect( serializeImageResponse( { responses: 'not-an-array' } ) ).toBeNull();
     expect( mocks.logger.error ).toHaveBeenCalledWith( 'Image response serialization failed', { namespace: 'LLM', error: expect.any( String ) } );
+  } );
+} );
+
+describe( 'serializeResponse', () => {
+  it( 'routes image responses by the images array', async () => {
+    const response = await generateImage( {
+      model: new MockImageModelV4( {
+        doGenerate: async () => ( {
+          images: [ pngBase64 ],
+          warnings: [],
+          response: { timestamp, modelId: 'gpt-image-test' },
+          usage: { inputTokens: 3, outputTokens: 0, totalTokens: 3 }
+        } )
+      } ),
+      prompt: 'a cat',
+      maxRetries: 0
+    } );
+
+    expect( serializeResponse( response ) ).toEqual( serializeImageResponse( response ) );
+  } );
+
+  it( 'routes text responses when there is no images array', async () => {
+    const response = await generate( createModel( modelResult( [ { type: 'text', text: 'hello' } ] ) ) );
+
+    expect( serializeResponse( response ) ).toEqual( serializeTextResponse( response ) );
+  } );
+
+  it( 'routes to the text serializer when images is missing or not an array', () => {
+    expect( serializeResponse( { steps: [] } ) ).toEqual( { steps: [] } );
+    expect( serializeResponse( { images: null, steps: [] } ) ).toEqual( { steps: [] } );
+    expect( serializeResponse( { images: 'TWFu', steps: [] } ) ).toEqual( { steps: [] } );
+  } );
+
+  it( 'routes an empty images array to the image serializer', () => {
+    expect( serializeResponse( { images: [] } ) ).toEqual( serializeImageResponse( { images: [] } ) );
   } );
 } );

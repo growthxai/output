@@ -4,7 +4,7 @@
 
 Added typed hooks for the SDK events in `@outputai/core/hooks`: `onHttpRequest`, `onHttpCost` and `onLLMMetering`. They receive the same envelope and payload as the matching `on()` events, typed, so handlers need no type imports. See [Hooks](https://docs.output.ai/packages/core#hooks).
 
-Added the `onLLMRequest` hook, which fires once per LLM call made with `@outputai/core/llm`, on success or error. Its payload carries what the trace records for the call, without reading trace files. See [LLM request events](https://docs.output.ai/packages/core/llm#llm-request-events).
+Added the `onLLMRequest` hook, which fires once per LLM call made with `@outputai/core/llm`, on success or error. Its payload carries what the trace records for the call, without reading trace files. The prompt and response can contain PII; redact before logging or sending to a third party. See [LLM request events](https://docs.output.ai/packages/core/llm#llm-request-events).
 - `operation`: the function that made the call, such as `generateText`, `streamText` or `Agent.generate`.
 - `prompt`: a copy of the prompt.
 - `response` on success: the steps of the response, plus the parsed `output` for structured output; image data is reduced to size and media type.

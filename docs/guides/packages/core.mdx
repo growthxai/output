@@ -135,7 +135,7 @@ Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — 
 | `onActivityError` | An Output activity fails, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind`, `error` |
 | `onHttpRequest` | A request made with `@outputai/core/http` ends, on success, error status, or network failure | Envelope with `HttpRequestEvent` under `payload`. See [HTTP - Request Events](/packages/core/http#request-events) |
 | `onHttpCost` | A cost is attached to a request with `addRequestCost` | Envelope with `HttpRequestCostEvent` under `payload`. See [Cost Events - HTTP](/costs/cost-events#http-request-cost) |
-| `onLLMRequest` | An LLM call made with `@outputai/core/llm` ends, on success or error | Envelope with `LLMRequestEvent` under `payload`. See [LLM - Request events](/packages/core/llm#llm-request-events) |
+| `onLLMRequest` | An LLM call made with `@outputai/core/llm` ends, on success or error | Envelope with `LLMRequestEvent` under `payload` (may include PII in the prompt and response; redact before logging or sending off-box). See [LLM - Request events](/packages/core/llm#llm-request-events) |
 | `onLLMMetering` | An LLM call made with `@outputai/core/llm` is billed | Envelope with `LLMGenerationMeteringEvent` under `payload`. See [Cost Events - LLM](/costs/cost-events#llm-generation-metering) |
 | `on(eventName, handler)` | Custom events published with `emit()` | An envelope containing `eventId`, `eventDate`, and your original value under `payload`; activity context fields are included when available |
 

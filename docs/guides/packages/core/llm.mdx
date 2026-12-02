@@ -994,7 +994,11 @@ Every LLM call emits two hook events: `onLLMRequest` with the call itself, and `
 
 ### LLM request events
 
-`onLLMRequest` fires once per call - `generateText`, `generateTextWithStreaming`, `streamText`, `generateImage`, and the `Agent` methods - on success or error. It carries the prompt, the response or the error, and what the call was billed, so you can log or inspect calls without reading trace files.
+`onLLMRequest` fires once per call - `generateText`, `generateTextWithStreaming`, `streamText`, `generateImage`, and the `Agent` methods - on success or error. It carries the prompt, the response or the error, and what the call was billed, so you can inspect calls without reading trace files.
+
+<Warning>
+`onLLMRequest` payloads can contain personally identifiable information (PII) and other sensitive content: prompt messages, tool inputs and results, and model output. Redact or filter before logging, storing, or sending the event to a third party. Prefer logging only the fields you need (for example `callId`, `operation`, `outcome`, and cost).
+</Warning>
 
 ```typescript
 import { onLLMRequest } from '@outputai/core/hooks';

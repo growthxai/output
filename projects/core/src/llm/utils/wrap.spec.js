@@ -6,8 +6,7 @@ import textResponseFixture from '../fixtures/text_response_v7_openai.js';
 const mocks = vi.hoisted( () => ( {
   extractSources: vi.fn(),
   serializeImagesFromResponse: vi.fn(),
-  serializeTextResponse: vi.fn(),
-  serializeImageResponse: vi.fn(),
+  serializeResponse: vi.fn(),
   emit: vi.fn(),
   mapAiError: vi.fn(),
   randomBytes: vi.fn(),
@@ -36,8 +35,7 @@ vi.mock( './image.js', () => ( {
 } ) );
 
 vi.mock( './response_serializer.js', () => ( {
-  serializeTextResponse: mocks.serializeTextResponse,
-  serializeImageResponse: mocks.serializeImageResponse
+  serializeResponse: mocks.serializeResponse
 } ) );
 
 vi.mock( './error_handler.js', () => ( {
@@ -121,8 +119,9 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
     mocks.billedCost = mockCost;
     mocks.extractSources.mockReturnValue( [] );
     mocks.serializeImagesFromResponse.mockReturnValue( serializedImages );
-    mocks.serializeTextResponse.mockReturnValue( serializedText );
-    mocks.serializeImageResponse.mockReturnValue( serializedImage );
+    mocks.serializeResponse.mockImplementation( response => (
+      Array.isArray( response?.images ) ? serializedImage : serializedText
+    ) );
     mocks.mapAiError.mockReturnValue( mappedError );
     mocks.randomBytes.mockReturnValue( Buffer.from( 'a1b2c3d4', 'hex' ) );
   } );
@@ -778,7 +777,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       await wrapTextGeneration( { name: 'generateText', prompt, fn: meteredFn( response ) } );
 
-      expect( mocks.serializeTextResponse ).not.toHaveBeenCalled();
+      expect( mocks.serializeResponse ).not.toHaveBeenCalled();
       expect( requestEvents() ).toEqual( [ {
         callId: 'generateText-9000000000-a1b2c3d4',
         operation: 'generateText',
@@ -788,7 +787,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
         attributes: { cost: mockCost, usage: null },
         durationMs: 0
       } ] );
-      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( mocks.serializeResponse ).toHaveBeenCalledExactlyOnceWith( response );
     } );
 
     it( 'emits a copy of the prompt', async () => {
@@ -829,7 +828,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       await wrapImageGeneration( { name: 'generateImage', prompt, fn: async () => response } );
 
-      expect( mocks.serializeImageResponse ).not.toHaveBeenCalled();
+      expect( mocks.serializeResponse ).not.toHaveBeenCalled();
       expect( requestEvents() ).toEqual( [ expect.objectContaining( {
         callId: 'generateImage-9000000000-a1b2c3d4',
         operation: 'generateImage',
@@ -837,7 +836,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
         outcome: 'success',
         attributes: { cost: mockCost, usage: null }
       } ) ] );
-      expect( mocks.serializeImageResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( mocks.serializeResponse ).toHaveBeenCalledExactlyOnceWith( response );
     } );
 
     it( 'emits a failed image generation without attributes', async () => {
@@ -858,7 +857,7 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
 
       onEndHook( response );
 
-      expect( mocks.serializeTextResponse ).not.toHaveBeenCalled();
+      expect( mocks.serializeResponse ).not.toHaveBeenCalled();
       expect( requestEvents() ).toEqual( [ expect.objectContaining( {
         callId: 'streamText-9000000000-a1b2c3d4',
         operation: 'streamText',
@@ -866,11 +865,11 @@ describe( 'wrapTextGeneration / wrapImageGeneration / wrapStream', () => {
         outcome: 'success',
         attributes: { cost: mockCost, usage: null }
       } ) ] );
-      expect( mocks.serializeTextResponse ).toHaveBeenCalledExactlyOnceWith( response );
+      expect( mocks.serializeResponse ).toHaveBeenCalledExactlyOnceWith( response );
     } );
 
     it( 'emits a stream success even when the serializer returns nothing', () => {
-      mocks.serializeTextResponse.mockReturnValueOnce( null );
+      mocks.serializeResponse.mockReturnValueOnce( null );
       const { onEndHook } = hooksFrom( 'streamText' );
 
       onEndHook( streamResponse() );

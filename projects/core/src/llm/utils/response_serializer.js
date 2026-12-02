@@ -76,3 +76,12 @@ export const serializeImageResponse = response => {
     return null;
   }
 };
+
+/**
+ * Serializes an AI SDK response by shape: image results (`images` array) use the image serializer, everything else the text serializer.
+ *
+ * @param {object} response - AI SDK text or image response
+ * @returns {object | null} The serialized response, null if it fails
+ */
+export const serializeResponse = response =>
+  ( Array.isArray( response?.images ) ? serializeImageResponse : serializeTextResponse )( response );

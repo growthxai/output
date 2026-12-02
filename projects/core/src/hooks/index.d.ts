@@ -332,6 +332,7 @@ export declare function onHttpCost( handler: ( payload: HttpCostHookPayload ) =>
 
 /**
  * Register a handler to be invoked once per LLM call made with `@outputai/core/llm`, on success or error.
+ * The payload can contain PII in the prompt and response; redact before logging or sending to a third party.
  *
  * @param handler - Function called with the call's prompt, response or error, usage and cost.
  */

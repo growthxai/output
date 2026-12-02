@@ -1,6 +1,6 @@
 import { extractSources } from './sources.js';
 import { serializeImagesFromResponse } from './image.js';
-import { serializeImageResponse, serializeTextResponse } from './response_serializer.js';
+import { serializeResponse } from './response_serializer.js';
 import { addEventActionWithContext, EventAction } from '#tracing';
 import { mapAiError } from './error_handler.js';
 import { isPromise } from 'node:util/types';
@@ -50,7 +50,7 @@ const emitSuccessEvent = ( { callId, operation, prompt, response, startedAt, att
     callId,
     operation,
     prompt: clone( prompt ),
-    response: ( operation === 'generateImage' ? serializeImageResponse : serializeTextResponse )( response ),
+    response: serializeResponse( response ),
     outcome: 'success',
     attributes,
     durationMs: Date.now() - startedAt
