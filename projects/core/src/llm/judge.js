@@ -5,10 +5,10 @@ import { generateText } from './generate.js';
 
 const CONFIDENCE = 0.9;
 
-const verdictSchema = z.object( { verdict: z.enum( [ 'pass', 'partial', 'fail' ] ), reasoning: z.string() } );
-const scoreSchema = z.object( { score: z.number(), reasoning: z.string() } );
-const booleanSchema = z.object( { result: z.boolean(), reasoning: z.string() } );
-const labelSchema = z.object( { label: z.string(), reasoning: z.string() } );
+const verdictSchema = z.object( { reasoning: z.string(), verdict: z.enum( [ 'pass', 'partial', 'fail' ] ) } );
+const scoreSchema = z.object( { reasoning: z.string(), score: z.number() } );
+const booleanSchema = z.object( { reasoning: z.string(), result: z.boolean() } );
+const labelSchema = z.object( { reasoning: z.string(), label: z.string() } );
 
 const judge = async ( { prompt, variables, schema } ) => {
   const { output } = await generateText( { prompt, variables, output: Output.object( { schema } ) } );
