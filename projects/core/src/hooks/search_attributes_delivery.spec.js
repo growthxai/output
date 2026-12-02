@@ -27,7 +27,7 @@ const expectedSearchAttributes = {
   ScheduledAt: [ '2026-06-02T08:00:00.000Z' ]
 };
 
-const flushHooks = () => Promise.all( [ ...pendingHooks ] );
+const flushHooks = () => Promise.all( pendingHooks.keys() );
 
 describe( 'hooks receive workflowDetails.searchAttributes', () => {
   beforeEach( () => {

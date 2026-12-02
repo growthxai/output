@@ -1,6 +1,7 @@
 import { Storage } from '#async_storage';
 import { EventEmitter } from 'node:events';
 import { serializeError } from '#helpers/error_serializer';
+import { getPendingStats } from '#helpers/pending_stats';
 import { isStringboolTrue } from '#helpers/string';
 import * as localProcessor from './processors/local/index.js';
 import * as s3Processor from './processors/s3/index.js';
@@ -16,6 +17,7 @@ const processors = [
   {
     enabled: isStringboolTrue( process.env.OUTPUT_TRACE_LOCAL_ON ),
     name: 'LOCAL',
+    pending: new Map(),
     init: localProcessor.init,
     exec: localProcessor.exec,
     getDestination: localProcessor.getDestination
@@ -23,11 +25,16 @@ const processors = [
   {
     enabled: isStringboolTrue( process.env.OUTPUT_TRACE_REMOTE_ON ),
     name: 'REMOTE',
+    pending: new Map(),
     init: s3Processor.init,
     exec: s3Processor.exec,
     getDestination: s3Processor.getDestination
   }
 ];
+
+export const getTraceBacklog = () => Object.fromEntries(
+  processors.map( ( { name, pending } ) => [ name.toLowerCase(), getPendingStats( pending ) ] )
+);
 
 /**
  * Returns the destinations for a given execution context
@@ -49,10 +56,14 @@ export const init = async () => {
   for ( const p of processors.filter( p => p.enabled ) ) {
     await p.init();
     traceBus.addListener( 'entry', async ( ...args ) => {
+      const operation = Symbol();
+      p.pending.set( operation, performance.now() );
       try {
         await p.exec( ...args );
       } catch ( error ) {
         log.error( 'Processor execution error', { processor: p.name, error: serializeError( error ) } );
+      } finally {
+        p.pending.delete( operation );
       }
     } );
   }

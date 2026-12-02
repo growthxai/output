@@ -2,6 +2,8 @@ import { totalmem } from 'node:os';
 import { getHeapStatistics } from 'node:v8';
 import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
+import { getHookBacklog } from '#hooks/pending_hooks';
+import { getTraceBacklog } from '../tracing/trace_engine.js';
 import { loadVars } from './config_provider.js';
 
 const log = createChildLogger( 'Telemetry' );
@@ -100,8 +102,8 @@ export const logIsolateSizing = ( { worker } ) => {
  * Start an interval that logs worker status and memory every
  * OUTPUT_WORKER_TELEMETRY_INTERVAL_MS. Disabled when it is 0.
  *
- * Each record holds the Temporal worker's `status` and a `memory`
- * block. The memory fields mix process-wide and main-isolate scopes:
+ * Each record includes Temporal worker status, hook and trace backlog, and memory.
+ * The memory fields mix process-wide and main-isolate scopes:
  *
  * - `availableMemory`: memory the process can still allocate, within
  *   the container limit.
@@ -132,6 +134,7 @@ export const setupTelemetry = ( { worker } ) => {
       const memoryUsage = process.memoryUsage();
       log.info( 'Worker', {
         status: worker.getStatus(),
+        backlog: { hooks: getHookBacklog(), traces: getTraceBacklog() },
         memory: {
           availableMemory: process.availableMemory(),
           memoryLimit: resolveMemoryLimit(),

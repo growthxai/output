@@ -14,6 +14,15 @@ vi.mock( './config_provider.js', () => ( {
 } ) );
 
 vi.mock( '#logger', () => ( { createChildLogger: createChildLoggerMock } ) );
+vi.mock( '#hooks/pending_hooks', () => ( {
+  getHookBacklog: () => ( { pending: 3, oldestAgeMs: 290 } )
+} ) );
+vi.mock( '../tracing/trace_engine.js', () => ( {
+  getTraceBacklog: () => ( {
+    local: { pending: 0, oldestAgeMs: 0 },
+    remote: { pending: 1, oldestAgeMs: 470 }
+  } )
+} ) );
 
 const loadSetupTelemetry = async () => {
   vi.resetModules();
@@ -56,7 +65,7 @@ describe( 'worker/telemetry', () => {
     expect( logMock.info ).not.toHaveBeenCalled();
   } );
 
-  it( 'logs worker status and memory on the configured interval', async () => {
+  it( 'logs worker status, memory, and backlog on the configured interval', async () => {
     const setIntervalMock = mockSetInterval( unrefMock );
     configMock.workerTelemetryIntervalMs = 5_000;
     const worker = { getStatus: vi.fn().mockReturnValue( { runState: 'RUNNING' } ) };
@@ -73,6 +82,13 @@ describe( 'worker/telemetry', () => {
 
     expect( logMock.info ).toHaveBeenCalledWith( 'Worker', {
       status: { runState: 'RUNNING' },
+      backlog: {
+        hooks: { pending: 3, oldestAgeMs: 290 },
+        traces: {
+          local: { pending: 0, oldestAgeMs: 0 },
+          remote: { pending: 1, oldestAgeMs: 470 }
+        }
+      },
       memory: {
         availableMemory: 1_000,
         memoryLimit: 2_000,

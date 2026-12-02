@@ -122,6 +122,8 @@ Register handlers in hook files that the worker loads at startup (list paths und
 
 **Keep handlers fast.** Every handler is tracked while it runs, and a [shutdown](#shutdown) awaits all the pending ones together under a single `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` budget. There is no opt-out, so one handler awaiting a slow network call spends the allowance every other pending handler needs, and they can all be dropped together. Write to stdout or an in-process buffer and let your log pipeline or a sidecar ship the data. If a handler genuinely has to await remote I/O, batch it and raise `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` along with your platform's shutdown window.
 
+Set `OUTPUT_WORKER_TELEMETRY_INTERVAL_MS` to see the count and age of in-flight operations in worker logs. The `backlog` field reports `pending` and `oldestAgeMs` separately for `hooks`, `traces.local`, and `traces.remote`. Both values are zero when that group has no in-flight operations. A rising count and age can help pinpoint a slow destination.
+
 Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — and an **`eventDate`**, the millisecond epoch timestamp for when the event was emitted. Use `eventId` as a stable per-emit idempotency key for downstream dedup (webhook retry handling, ClickHouse `ReplacingMergeTree`, audit logs, etc.). Distinct emits — including `http:request` and `cost:http:request` for the same fetch — receive distinct `eventId`s.
 
 | Function | When it runs | Payload |

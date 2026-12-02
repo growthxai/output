@@ -4,7 +4,7 @@ const logMock = vi.hoisted( () => ( { warn: vi.fn() } ) );
 
 vi.mock( '#logger', () => ( { createChildLogger: () => logMock } ) );
 
-import { flushPendingHooks, pendingHooks } from './pending_hooks.js';
+import { flushPendingHooks, getHookBacklog, pendingHooks } from './pending_hooks.js';
 
 describe( 'pending hooks', () => {
   beforeEach( () => {
@@ -17,12 +17,28 @@ describe( 'pending hooks', () => {
     vi.useRealTimers();
   } );
 
+  it( 'measures the age of the oldest hook still pending', () => {
+    vi.useFakeTimers();
+    const first = new Promise( () => {} );
+    const second = new Promise( () => {} );
+    pendingHooks.set( first, performance.now() );
+    vi.advanceTimersByTime( 20 );
+    pendingHooks.set( second, performance.now() );
+    vi.advanceTimersByTime( 15 );
+
+    expect( getHookBacklog() ).toEqual( { pending: 2, oldestAgeMs: 35 } );
+    pendingHooks.delete( first );
+    expect( getHookBacklog() ).toEqual( { pending: 1, oldestAgeMs: 15 } );
+    pendingHooks.delete( second );
+    expect( getHookBacklog() ).toEqual( { pending: 0, oldestAgeMs: 0 } );
+  } );
+
   it( 'waits for pending hooks to settle', async () => {
     const deferred = { resolve: null };
     const hookPromise = new Promise( resolve => {
       deferred.resolve = resolve;
     } );
-    pendingHooks.add( hookPromise );
+    pendingHooks.set( hookPromise, performance.now() );
 
     const flushPromise = flushPendingHooks( 5000 );
     const state = { flushed: false };
@@ -40,7 +56,7 @@ describe( 'pending hooks', () => {
 
   it( 'stops waiting after the timeout', async () => {
     vi.useFakeTimers();
-    pendingHooks.add( new Promise( () => {} ) );
+    pendingHooks.set( new Promise( () => {} ), performance.now() );
 
     const flushPromise = flushPendingHooks( 5000 );
     await vi.advanceTimersByTimeAsync( 5000 );
@@ -50,8 +66,8 @@ describe( 'pending hooks', () => {
 
   it( 'logs the number of hooks that exceeded the timeout', async () => {
     vi.useFakeTimers();
-    pendingHooks.add( new Promise( () => {} ) );
-    pendingHooks.add( new Promise( () => {} ) );
+    pendingHooks.set( new Promise( () => {} ), performance.now() );
+    pendingHooks.set( new Promise( () => {} ), performance.now() );
 
     const flushPromise = flushPendingHooks( 5000 );
     await vi.advanceTimersByTimeAsync( 5000 );

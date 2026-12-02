@@ -18,7 +18,7 @@ const callHookCb = ( fn, args, hookName ) => {
     .then( () => fn( args ) )
     .catch( e => log.error( `${hookName} hook error`, { error: serializeError( e ) } ) )
     .finally( () => pendingHooks.delete( promise ) );
-  pendingHooks.add( promise );
+  pendingHooks.set( promise, performance.now() );
   return promise;
 };
 

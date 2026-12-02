@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const storageLoadMock = vi.fn();
 vi.mock( '#async_storage', () => ( {
@@ -54,6 +54,10 @@ describe( 'tracing/trace_engine', () => {
     storageLoadMock.mockReset();
   } );
 
+  afterEach( () => {
+    vi.useRealTimers();
+  } );
+
   it( 'init() starts only enabled processors and attaches listeners', async () => {
     process.env.OUTPUT_TRACE_LOCAL_ON = '1';
     process.env.OUTPUT_TRACE_REMOTE_ON = '0';
@@ -80,7 +84,7 @@ describe( 'tracing/trace_engine', () => {
     process.env.OUTPUT_TRACE_LOCAL_ON = '1';
     const processorError = new Error( 'processor failed' );
     localExecMock.mockRejectedValueOnce( processorError );
-    const { init, addEventAction } = await loadTraceEngine();
+    const { init, addEventAction, getTraceBacklog } = await loadTraceEngine();
     await init();
 
     addEventAction( 'start', {
@@ -92,6 +96,34 @@ describe( 'tracing/trace_engine', () => {
       error: { name: 'Error', message: 'processor failed' }
     } ) );
     expect( serializeErrorMock ).toHaveBeenCalledWith( processorError );
+    expect( getTraceBacklog().local ).toEqual( { pending: 0, oldestAgeMs: 0 } );
+  } );
+
+  it( 'reports remote trace operations while the processor stalls and as it drains', async () => {
+    vi.useFakeTimers();
+    process.env.OUTPUT_TRACE_LOCAL_ON = '1';
+    process.env.OUTPUT_TRACE_REMOTE_ON = '1';
+    const oldest = Promise.withResolvers();
+    const newest = Promise.withResolvers();
+    s3ExecMock.mockReturnValueOnce( oldest.promise ).mockReturnValueOnce( newest.promise );
+    const { init, addEventAction, getTraceBacklog } = await loadTraceEngine();
+    await init();
+
+    addEventAction( 'start', { kind: 'step', name: 'first', id: '1', traceInfo } );
+    await vi.advanceTimersByTimeAsync( 25 );
+    addEventAction( 'start', { kind: 'step', name: 'second', id: '2', traceInfo } );
+    await vi.advanceTimersByTimeAsync( 15 );
+
+    expect( getTraceBacklog() ).toEqual( {
+      local: { pending: 0, oldestAgeMs: 0 },
+      remote: { pending: 2, oldestAgeMs: 40 }
+    } );
+    newest.resolve();
+    await newest.promise;
+    expect( getTraceBacklog().remote ).toEqual( { pending: 1, oldestAgeMs: 40 } );
+    oldest.resolve();
+    await oldest.promise;
+    expect( getTraceBacklog().remote ).toEqual( { pending: 0, oldestAgeMs: 0 } );
   } );
 
   it( 'addEventAction() emits an entry consumed by processors', async () => {

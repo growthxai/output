@@ -1,6 +1,8 @@
 import { createChildLogger } from '#logger';
+import { getPendingStats } from '#helpers/pending_stats';
 
-export const pendingHooks = new Set();
+export const pendingHooks = new Map();
+export const getHookBacklog = () => getPendingStats( pendingHooks );
 
 const log = createChildLogger( 'Hooks' );
 
@@ -12,7 +14,7 @@ export const flushPendingHooks = async timeoutMs => {
   const state = { timeout: null };
   try {
     const flushed = await Promise.race( [
-      Promise.allSettled( [ ...pendingHooks ] ).then( _ => true ),
+      Promise.allSettled( pendingHooks.keys() ).then( _ => true ),
       new Promise( r => state.timeout = setTimeout( () => r( false ), timeoutMs ) )
     ] );
     if ( !flushed ) {
