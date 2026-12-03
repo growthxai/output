@@ -1,9 +1,9 @@
 ---
 title: "v0.18.0 → v0.19.0"
-description: "Upgrading Output.ai projects from v0.18.0 to v0.19.0: worker boot fails when the credentials file the worker would load exists without a valid decryption key; SDK hook names on on() are deprecated; custom emit of reserved SDK names never reaches those handlers; trace-log and history API routes are deprecated."
+description: "Upgrading Output.ai projects from v0.18.0 to v0.19.0: worker boot fails when the credentials file the worker would load exists without a valid decryption key; SDK hook names on on() are deprecated; custom emit of reserved SDK names never reaches those handlers; trace-log and history API routes are deprecated; the CLI workflow cost command and config/costs.yml are removed."
 ---
 
-This guide covers credentials boot behavior and hooks changes in `@outputai/core`, and deprecated API routes. Most workflow code can stay as it is. If a deploy ships the encrypted credentials file the worker would decrypt, without a valid matching key, the worker will refuse to start instead of running until the first credential read. If you listen to SDK events with `on('http:request')` and the other reserved names, switch to the typed hooks to silence deprecation warnings. Do not use those reserved names with `emit()` for custom events. Trace-log and history routes still respond, and now advertise a removal date.
+This guide covers credentials boot behavior and hooks changes in `@outputai/core`, deprecated API routes, and the removal of `output workflow cost` from the CLI. Most workflow code can stay as it is. If a deploy ships the encrypted credentials file the worker would decrypt, without a valid matching key, the worker will refuse to start instead of running until the first credential read. If you listen to SDK events with `on('http:request')` and the other reserved names, switch to the typed hooks to silence deprecation warnings. Do not use those reserved names with `emit()` for custom events. Trace-log and history routes still respond, and now advertise a removal date. If you use `output workflow cost` or keep a `config/costs.yml`, move cost calculation into your project with cost hooks.
 
 ## What changed
 
@@ -81,6 +81,18 @@ These routes still work. Each response now includes `Deprecation`, `Sunset`, and
 
 See [API](/api).
 
+## CLI: `workflow cost` removed
+
+`output workflow cost` is gone from `@outputai/cli`. It read the trace through the deprecated trace-log routes above, so it goes away with them. Cost calculation now lives in your project, built on the cost hooks that `@outputai/core` emits for every LLM call and every paid HTTP call:
+
+| Removed | Replacement |
+| --- | --- |
+| `output workflow cost <workflowId>` | `onLLMMetering()` and `onHttpCost()` handlers that record each cost with its run, summed in your log platform, metrics backend or database. See [Total cost per workflow run](/costs/cost-events#total-cost-per-workflow-run). |
+| `config/costs.yml` model prices | LLM calls arrive priced from the models.dev catalog. For a model the catalog does not know, price `payload.usage` with your own rates in the handler, or register the provider with [`extractStepCost`](/packages/core/llm#provider-reported-cost). |
+| `config/costs.yml` service prices | The HTTP client sets the price with [`addRequestCost`](/packages/core/http#attaching-request-cost). A paid client that never calls it has no cost event. |
+
+`output init` no longer creates `config/costs.yml`. Nothing reads that file anymore, so you can delete it from existing projects.
+
 ## Checklist
 
 - Bump `@outputai/core` to `0.19.0`.
@@ -89,3 +101,4 @@ See [API](/api).
 - Replace `on('http:request')`, `on('cost:http:request')`, `on('llm:generation:metering')`, and `on('cost:llm:request')` with the typed hooks above (and update `cost:llm:request` payload field access).
 - Stop using `emit()` with those four reserved SDK names for custom events; choose a different name.
 - Stop building new callers on `trace-log`, `history`, and `history/stream`. Move trace reads to OpenTelemetry and history reads to the Temporal TypeScript SDK before the sunset dates above.
+- If you use `output workflow cost` or keep a `config/costs.yml`, register `onLLMMetering()` and `onHttpCost()` handlers that record cost per run, move any custom prices into those handlers or into your HTTP clients' `addRequestCost` calls, then delete `config/costs.yml`.

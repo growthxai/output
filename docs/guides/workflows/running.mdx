@@ -171,7 +171,7 @@ output workflow debug lead_enrichment-a1b2c3d4 | jq -c '.workflows[].events[] | 
 The command reads Temporal directly, so it works the same locally and in production. Use `--profile`, `--address` and `--namespace` to point it at another Temporal, and `--run-id` to read a run other than the latest. `complete` is `false` when part of the run could not be read, and `warnings` says which. See the [CLI reference](/packages/cli#output-workflow-debug) for the output format and the truncation limits.
 
 <Tip>
-For the timing and cost of every step and LLM call, read the trace instead: it is saved as a JSON file in your project's `logs/runs/` directory (and in S3 when configured). Open it directly, share it with teammates, or feed it to Claude Code for analysis. `output workflow cost` reads the same trace.
+For the timing and cost of every step and LLM call, read the trace instead: it is saved as a JSON file in your project's `logs/runs/` directory (and in S3 when configured). Open it directly, share it with teammates, or feed it to Claude Code for analysis.
 </Tip>
 
 ## Stopping Workflows
@@ -218,7 +218,7 @@ Find valid step names with `output workflow debug <workflowId>` (they are the pa
 | Force stop | `output workflow terminate <workflowId>` |
 | Rerun from after a step | `output workflow reset <workflowId> --step <stepName>` |
 
-For the full CLI reference including all flags and additional commands like `workflow cost` and `workflow test`, see the [CLI package docs](/packages/cli).
+For the full CLI reference including all flags and additional commands like `workflow test`, see the [CLI package docs](/packages/cli).
 
 ## Scenario Files
 

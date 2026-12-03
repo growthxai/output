@@ -138,7 +138,6 @@ src/
 | `output-workflow-trace` | Trace workflow execution |
 | `output-workflow-trace-file` | Render a local trace file as readable markdown |
 | `output-workflow-runs-list` | List workflow run history |
-| `output-dev-workflow-cost` | Calculate cost of a workflow run |
 | `output-services-check` | Verify Output services status |
 
 #### Error Diagnosis
@@ -175,7 +174,7 @@ src/
 | `output-dev-upgrade-prompt-models` | Bulk-upgrade `model:` fields across `.prompt` files |
 | `output-dev-scenario-file` | Test input JSON files |
 | `output-dev-http-client-create` | Shared HTTP API client patterns |
-| `output-dev-cost-hooks` | Subscribe to cost events (`onHttpCost`, `onLLMMetering`) for observability |
+| `output-dev-cost-hooks` | Subscribe to cost events (`onHttpCost`, `onLLMMetering`) for observability and per-run cost totals |
 | `output-dev-skill-file` | Author `.md` skill files for the framework's lazy-loaded instructions |
 | `output-dev-create-skeleton` | Generate workflow skeleton |
 

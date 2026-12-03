@@ -422,7 +422,7 @@ const client = createKyClient({
 
 ## Attaching Request Cost (Paid APIs)
 
-If the service a client wraps charges money per request, attach that cost to the request's trace so it shows up in `npx output workflow cost` (see `output-dev-workflow-cost`) and in any `cost:http:request` hook handlers (see `output-dev-cost-hooks`).
+If the service a client wraps charges money per request, attach that cost to the request so it reaches your `onHttpCost` hook handlers (see `output-dev-cost-hooks`).
 
 Do this **on the client itself**, in an `afterResponse` hook — not at each call site. That way every function or method that goes through the client is costed automatically, and nobody integrating with the client later has to remember to do it.
 
@@ -475,7 +475,7 @@ const client = createKyClient({
 
 ### Flat-rate / subscription APIs (assign a notional cost)
 
-When a service is billed as a flat monthly fee or subscription tier, there's no true marginal cost per call — but recording *some* per-call figure keeps spend comparable across services in `workflow cost` and any cost dashboards. Assign a notional per-call USD rate as a constant, overridable by a non-secret environment variable so it can be tuned without a code change.
+When a service is billed as a flat monthly fee or subscription tier, there's no true marginal cost per call — but recording *some* per-call figure keeps spend comparable across services in per-run totals and cost dashboards. Assign a notional per-call USD rate as a constant, overridable by a non-secret environment variable so it can be tuned without a code change.
 
 ```typescript
 import { addRequestCost, createKyClient } from '@outputai/core/http';
@@ -509,7 +509,7 @@ const client = createKyClient({
 });
 ```
 
-The constant above is a placeholder — `config/costs.yml` (see `output-dev-workflow-cost`) can override the actual dollar figure per service afterward, without another code change. Add a `services.<name>` entry with `type: request`, a matching `url_pattern`, and an `endpoints.<name>` block giving `pattern` + `price` for the call. (`default_price` only applies inside a `models`/`model_path` entry, for picking a fallback price when the request's model isn't in `models` — it does nothing paired with a bare `url_pattern`.) Prefer that file over inventing more env vars once you have more than one or two notional rates to tune.
+The constant above is a placeholder. Tune it through the environment variable, with no code change.
 
 **Rules:**
 

@@ -16,6 +16,7 @@ This skill documents how to subscribe to Output's cost events so every priced LL
 - Logging cost events as structured fields for a log platform
 - Building alerting or dashboards on top of workflow spend
 - Auditing which workflows/activities are driving cost, in real time rather than after the fact
+- Answering "how much did this workflow run cost?", with a breakdown per model and per API host (see Pattern 3)
 
 This skill is about **project-wide hook registration** for cost data already emitted by the framework. To make an HTTP client emit cost in the first place, see `output-dev-http-client-create`.
 
@@ -213,6 +214,87 @@ onLLMMetering(async event => {
 });
 ```
 
+## Pattern 3: Total cost per workflow run
+
+Use this when you need the cost of one workflow run: a total, plus a breakdown per model and per API host. Emit one flat record per cost event, keyed by run, and let the system that receives the records add them up (a `SUM ... GROUP BY` in your log platform, a counter in your metrics backend, or rows in a database).
+
+Do not keep running totals in memory inside the hook. The steps of one run can execute on different workers, a worker can restart mid-run, and retried attempts arrive as separate events, so an in-process map never holds the whole run.
+
+```typescript
+// src/cost_hooks.ts
+import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
+import { Logger } from '@outputai/core';
+
+const log = Logger.createLogger('RunCost');
+
+// USD per million tokens, for models the pricing catalog does not know
+// (fine-tunes, self-hosted models). Catalog-priced models do not need an entry.
+const fallbackRates: Record<string, { input: number; output: number }> = {
+  'acme-ft-summarizer': { input: 3, output: 15 }
+};
+
+const priceFromUsage = (modelId: string, input: number | null, output: number | null): number | null => {
+  const rate = fallbackRates[modelId];
+  if (!rate) {
+    return null;
+  }
+  return ((input ?? 0) * rate.input + (output ?? 0) * rate.output) / 1_000_000;
+};
+
+const buildRunFields = (details: { runId: string; workflowType: string; root?: { runId: string } }) => ({
+  // A child workflow has the same root as its parent: group by rootRunId to
+  // include child workflows in the parent's total, or by runId for one run alone.
+  rootRunId: details.root?.runId ?? details.runId,
+  runId: details.runId,
+  workflowType: details.workflowType
+});
+
+onLLMMetering(async event => {
+  if (!event.workflowDetails) {
+    return;
+  }
+
+  const { usage, cost } = event.payload;
+  const totalUsd = cost?.total ?? priceFromUsage(usage.modelId, usage.input, usage.output);
+
+  log.info('run_cost', {
+    eventId: event.eventId,
+    ...buildRunFields(event.workflowDetails),
+    kind: 'llm',
+    target: usage.modelId,
+    totalUsd,
+    costStatus: cost?.status ?? 'unpriced'
+  });
+});
+
+onHttpCost(async event => {
+  if (!event.workflowDetails) {
+    return;
+  }
+
+  log.info('run_cost', {
+    eventId: event.eventId,
+    ...buildRunFields(event.workflowDetails),
+    kind: 'http',
+    target: new URL(event.payload.url).host,
+    totalUsd: event.payload.total,
+    costStatus: 'precise'
+  });
+});
+```
+
+Then, in the receiving system:
+
+- **Run total**: sum `totalUsd` where `rootRunId` is the run you are looking at.
+- **Breakdown**: group the same sum by `kind` and `target` (model ID for LLM calls, host for HTTP calls).
+- **Completeness**: a run total is only a lower bound when any of its records has `costStatus` `incomplete` or `unpriced`, or a `null` `totalUsd`. Report those records next to the total instead of hiding them.
+- **Deduplication**: use `eventId` as the unique key if records can be delivered twice.
+
+Price adjustments live in the hook now:
+
+- **Unpriced LLM calls**: `payload.cost` is missing or has a `null` total when the model is not in the pricing catalog. Add the model to `fallbackRates` (or register the provider with `extractStepCost`, see the LLM docs) instead of leaving it at `null`.
+- **HTTP calls**: the hook only sees what the client attached with `addRequestCost`. To change a service's price, change the client (see `output-dev-http-client-create`), not the hook.
+
 ## Handler Safety Rules
 
 - **Handlers are wrapped in try/catch by the framework.** A thrown or rejected handler is caught and logged (e.g. `<eventName> hook error`) and never affects the workflow, the worker, or the request that triggered the event — the same guarantee `onError` handlers get. Adding your own `try/catch` is still worthwhile so a forwarding failure logs with context you control, but it's not required for safety.
@@ -229,9 +311,9 @@ onLLMMetering(async event => {
 - [ ] Hook file imports `onHttpCost` / `onLLMMetering` from `@outputai/core/hooks`, not the deprecated `on('cost:http:request')`, `on('llm:generation:metering')`, or `on('cost:llm:request')`
 - [ ] Handlers guard on missing `workflowDetails`
 - [ ] URLs are redacted (query string stripped) before logging or forwarding
+- [ ] Per-run totals are summed in the receiving system, keyed by `rootRunId` or `runId`, not kept in worker memory
 
 ## Related Skills
 
 - `output-dev-http-client-create` - Attaching cost to a paid API client with `addRequestCost`
-- `output-dev-workflow-cost` - Post-hoc cost calculation for a single completed workflow run via the CLI
 - `output-dev-credentials` - Storing the observability endpoint URL/token as a credential
