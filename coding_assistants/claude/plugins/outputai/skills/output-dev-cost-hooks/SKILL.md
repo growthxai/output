@@ -223,9 +223,6 @@ Do not keep running totals in memory inside the hook. The steps of one run can e
 ```typescript
 // src/cost_hooks.ts
 import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
-import { Logger } from '@outputai/core';
-
-const log = Logger.createLogger('RunCost');
 
 // USD per million tokens, for models the pricing catalog does not know
 // (fine-tunes, self-hosted models). Catalog-priced models do not need an entry.
@@ -241,30 +238,27 @@ const priceFromUsage = (modelId: string, input: number | null, output: number | 
   return ((input ?? 0) * rate.input + (output ?? 0) * rate.output) / 1_000_000;
 };
 
-const buildRunFields = (details: { runId: string; workflowType: string; root?: { runId: string } }) => ({
-  // A child workflow has the same root as its parent: group by rootRunId to
-  // include child workflows in the parent's total, or by runId for one run alone.
-  rootRunId: details.root?.runId ?? details.runId,
-  runId: details.runId,
-  workflowType: details.workflowType
-});
-
 onLLMMetering(async event => {
   if (!event.workflowDetails) {
     return;
   }
 
   const { usage, cost } = event.payload;
-  const totalUsd = cost?.total ?? priceFromUsage(usage.modelId, usage.input, usage.output);
+  const { root, runId, workflowType } = event.workflowDetails;
 
-  log.info('run_cost', {
+  console.log(JSON.stringify({
+    event: 'run_cost',
     eventId: event.eventId,
-    ...buildRunFields(event.workflowDetails),
+    // A child workflow has the same root as its parent: group by rootRunId to
+    // include child workflows in the parent's total, or by runId for one run alone.
+    rootRunId: root?.runId ?? runId,
+    runId,
+    workflowType,
     kind: 'llm',
     target: usage.modelId,
-    totalUsd,
+    totalUsd: cost?.total ?? priceFromUsage(usage.modelId, usage.input, usage.output),
     costStatus: cost?.status ?? 'unpriced'
-  });
+  }));
 });
 
 onHttpCost(async event => {
@@ -272,16 +266,23 @@ onHttpCost(async event => {
     return;
   }
 
-  log.info('run_cost', {
+  const { root, runId, workflowType } = event.workflowDetails;
+
+  console.log(JSON.stringify({
+    event: 'run_cost',
     eventId: event.eventId,
-    ...buildRunFields(event.workflowDetails),
+    rootRunId: root?.runId ?? runId,
+    runId,
+    workflowType,
     kind: 'http',
     target: new URL(event.payload.url).host,
     totalUsd: event.payload.total,
     costStatus: 'precise'
-  });
+  }));
 });
 ```
+
+Each record is one JSON line on stdout, which most log platforms parse into fields. Use plain logs here rather than the framework `Logger`: `Logger` is meant for workflow and step code, and it drops reserved metadata names such as `runId` and `workflowType`.
 
 Then, in the receiving system:
 

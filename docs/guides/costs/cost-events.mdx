@@ -324,13 +324,10 @@ The handler receives an event envelope. The HTTP request cost attribute is avail
 
 ## Total cost per workflow run
 
-To know what one workflow run cost, emit one flat record per cost event, keyed by run, and let the system that receives them add them up: a `SUM ... GROUP BY` in your log platform, a counter in your metrics backend, or rows in a database.
+To know what one workflow run cost, emit one flat record per cost event, keyed by run, and let the system that receives them add them up: a `SUM ... GROUP BY` in your log platform, a counter in your metrics backend, or rows in a database. The example below writes each record as one JSON line to stdout, which most log platforms parse into fields.
 
 ```typescript src/cost_hooks.ts
 import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
-import { Logger } from '@outputai/core';
-
-const log = Logger.createLogger( 'RunCost' );
 
 // USD per million tokens, for models the pricing catalog does not know
 const fallbackRates: Record<string, { input: number; output: number }> = {
@@ -345,27 +342,25 @@ const priceFromUsage = ( modelId: string, input: number | null, output: number |
   return ( ( input ?? 0 ) * rate.input + ( output ?? 0 ) * rate.output ) / 1_000_000;
 };
 
-const buildRunFields = ( details: { runId: string; workflowType: string; root?: { runId: string } } ) => ( {
-  rootRunId: details.root?.runId ?? details.runId,
-  runId: details.runId,
-  workflowType: details.workflowType
-} );
-
 onLLMMetering( async event => {
   if ( !event.workflowDetails ) {
     return;
   }
 
   const { usage, cost } = event.payload;
+  const { root, runId, workflowType } = event.workflowDetails;
 
-  log.info( 'run_cost', {
+  console.log( JSON.stringify( {
+    event: 'run_cost',
     eventId: event.eventId,
-    ...buildRunFields( event.workflowDetails ),
+    rootRunId: root?.runId ?? runId,
+    runId,
+    workflowType,
     kind: 'llm',
     target: usage.modelId,
     totalUsd: cost?.total ?? priceFromUsage( usage.modelId, usage.input, usage.output ),
     costStatus: cost?.status ?? 'unpriced'
-  } );
+  } ) );
 } );
 
 onHttpCost( async event => {
@@ -373,14 +368,19 @@ onHttpCost( async event => {
     return;
   }
 
-  log.info( 'run_cost', {
+  const { root, runId, workflowType } = event.workflowDetails;
+
+  console.log( JSON.stringify( {
+    event: 'run_cost',
     eventId: event.eventId,
-    ...buildRunFields( event.workflowDetails ),
+    rootRunId: root?.runId ?? runId,
+    runId,
+    workflowType,
     kind: 'http',
     target: new URL( event.payload.url ).host,
     totalUsd: event.payload.total,
     costStatus: 'precise'
-  } );
+  } ) );
 } );
 ```
 
