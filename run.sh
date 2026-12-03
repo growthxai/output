@@ -7,8 +7,9 @@ set -e
 cmd=$1
 
 # Activates Aikido Safe Chain in the container shell, so every package install is checked for malware.
+# pipefail stops the chain when curl fails, instead of sh exiting 0 on empty input.
 # Single quotes keep $HOME and $PATH for the container shell to expand.
-safe_chain='curl -fsSL https://github.com/AikidoSec/safe-chain/releases/latest/download/install-safe-chain.sh | sh -s -- --ci && export PATH="$HOME/.safe-chain/shims:$HOME/.safe-chain/bin:$PATH"'
+safe_chain='set -o pipefail && curl -fsSL https://github.com/AikidoSec/safe-chain/releases/latest/download/install-safe-chain.sh | sh -s -- --ci && export PATH="$HOME/.safe-chain/shims:$HOME/.safe-chain/bin:$PATH"'
 
 # Attach a TTY only when there is one, so the script also runs from scripts and agents.
 tty_flags=$([[ -t 0 && -t 1 ]] && echo '-it' || echo '')

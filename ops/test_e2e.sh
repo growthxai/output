@@ -40,13 +40,14 @@ if [ ! -f test_workflows/.env ]; then
   printf 'ANTHROPIC_API_KEY=dummy\nOPENAI_API_KEY=dummy\n' >test_workflows/.env
 fi
 
-# Install dependencies and build all SDK packages.
+# Install dependencies through Aikido Safe Chain, which checks packages for malware, and build all SDK packages.
+# The full image has the curl the installer needs, and bash for pipefail.
 print "Installing and building..."
 docker run --rm \
   -v "$(pwd):/app" \
   -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
   -w /app \
-  node:24.15.0-slim sh -c "corepack enable && pnpm install --frozen-lockfile && npm run build:packages" | tail -n 25
+  node:24.15.0 bash -c 'set -o pipefail && curl -fsSL https://github.com/AikidoSec/safe-chain/releases/latest/download/install-safe-chain.sh | sh -s -- --ci && export PATH="$HOME/.safe-chain/shims:$HOME/.safe-chain/bin:$PATH" && corepack enable && pnpm install --frozen-lockfile && npm run build:packages' | tail -n 25
 
 # Build the API docker image.
 print "Building API docker image..."
