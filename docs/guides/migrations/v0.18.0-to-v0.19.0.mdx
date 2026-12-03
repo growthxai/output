@@ -1,9 +1,9 @@
 ---
 title: "v0.18.0 → v0.19.0"
-description: "Upgrading Output.ai projects from v0.18.0 to v0.19.0: worker boot fails when the credentials file the worker would load exists without a valid decryption key; SDK hook names on on() are deprecated; custom emit of reserved SDK names never reaches those handlers."
+description: "Upgrading Output.ai projects from v0.18.0 to v0.19.0: worker boot fails when the credentials file the worker would load exists without a valid decryption key; SDK hook names on on() are deprecated; custom emit of reserved SDK names never reaches those handlers; trace-log and history API routes are deprecated."
 ---
 
-This guide covers credentials boot behavior and hooks changes in `@outputai/core`. Most workflow code can stay as it is. If a deploy ships the encrypted credentials file the worker would decrypt, without a valid matching key, the worker will refuse to start instead of running until the first credential read. If you listen to SDK events with `on('http:request')` and the other reserved names, switch to the typed hooks to silence deprecation warnings. Do not use those reserved names with `emit()` for custom events.
+This guide covers credentials boot behavior and hooks changes in `@outputai/core`, and deprecated API routes. Most workflow code can stay as it is. If a deploy ships the encrypted credentials file the worker would decrypt, without a valid matching key, the worker will refuse to start instead of running until the first credential read. If you listen to SDK events with `on('http:request')` and the other reserved names, switch to the typed hooks to silence deprecation warnings. Do not use those reserved names with `emit()` for custom events. Trace-log and history routes still respond, and now advertise a removal date.
 
 ## What changed
 
@@ -69,6 +69,18 @@ See [Hooks](/packages/core#hooks) and [Legacy LLM request cost](/costs/cost-even
 
 See [Hooks](/packages/core#hooks).
 
+## API: deprecated trace-log and history routes
+
+These routes still work. Each response now includes `Deprecation`, `Sunset`, and a `Link` to the replacement. They will be removed after the sunset date.
+
+| Deprecated | Sunset | Replacement |
+| --- | --- | --- |
+| `GET /workflow/:id/trace-log` and `GET /workflow/:id/runs/:rid/trace-log` | 2027-01-01 | [OpenTelemetry](/operations/opentelemetry) |
+| `GET /workflow/:id/history` and `GET /workflow/:id/runs/:rid/history` | 2027-02-01 | Temporal [`WorkflowHandle.fetchHistory()`](https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory) |
+| `GET /workflow/:id/history/stream` and `GET /workflow/:id/runs/:rid/history/stream` | 2027-02-01 | Temporal [`getWorkflowExecutionHistory`](https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest) with `waitNewEvent` |
+
+See [API](/api).
+
 ## Checklist
 
 - Bump `@outputai/core` to `0.19.0`.
@@ -76,3 +88,4 @@ See [Hooks](/packages/core#hooks).
 - If a deploy must ship an enc file without a valid key, remove that file from the image or switch to a custom credentials provider before upgrade.
 - Replace `on('http:request')`, `on('cost:http:request')`, `on('llm:generation:metering')`, and `on('cost:llm:request')` with the typed hooks above (and update `cost:llm:request` payload field access).
 - Stop using `emit()` with those four reserved SDK names for custom events; choose a different name.
+- Stop building new callers on `trace-log`, `history`, and `history/stream`. Move trace reads to OpenTelemetry and history reads to the Temporal TypeScript SDK before the sunset dates above.

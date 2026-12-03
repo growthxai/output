@@ -105,6 +105,10 @@ Output supports sending data to running workflows and reading their state via si
 
 ## Streaming Workflow Progress
 
+<Warning>
+Deprecated. `GET /workflow/:id/history`, `GET /workflow/:id/runs/:rid/history`, `GET /workflow/:id/history/stream`, and `GET /workflow/:id/runs/:rid/history/stream` stay available until 2027-02-01. Responses include `Deprecation`, `Sunset`, and a `Link` to the Temporal TypeScript SDK. Read history with [`WorkflowHandle.fetchHistory()`](https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). For a live follow, call [`getWorkflowExecutionHistory`](https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest) with `waitNewEvent`.
+</Warning>
+
 `GET /workflow/:id/history/stream` opens a persistent [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events) connection that delivers Temporal history events in real time as the workflow executes. Use this to build live progress UIs without polling.
 
 ```js
@@ -148,6 +152,10 @@ Errors raised before the stream starts (invalid `lastEventId`, unknown workflow)
 To target a specific run, use `GET /workflow/:id/runs/:rid/history/stream`. Pass `?includePayloads=true` to include decoded activity input/output in the events.
 
 ## Debugging
+
+<Warning>
+Deprecated. `GET /workflow/:id/trace-log` and `GET /workflow/:id/runs/:rid/trace-log` stay available until 2027-01-01. Responses include `Deprecation`, `Sunset`, and a `Link` to the [OpenTelemetry](/operations/opentelemetry) guide.
+</Warning>
 
 `GET /workflow/:id/trace-log` returns the full execution trace for a completed workflow. See [Tracing](/operations/tracing) for the trace format. Remote traces over 256 MB are not returned: the API responds `413` with a signed `downloadUrl` instead, see [Errors](/api/errors).
 

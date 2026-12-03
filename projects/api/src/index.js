@@ -27,7 +27,7 @@ const TRACE_LOG_SUCCESSOR = 'https://docs.output.ai/operations/opentelemetry';
 // Sunset date for the deprecated `/workflow/.../history` and `/history/stream` endpoints.
 // Callers should read history from the Temporal TypeScript SDK instead.
 const HISTORY_SUNSET = new Date( '2027-02-01T00:00:00Z' ).toUTCString();
-const HISTORY_SUCCESSOR = 'https://docs.temporal.io/develop/typescript/best-practices/testing-suite';
+const HISTORY_SUCCESSOR = 'https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory';
 const HISTORY_STREAM_SUCCESSOR =
   'https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest';
 
@@ -1284,12 +1284,12 @@ app.get( '/workflow/:id/runs/:rid/input', inputHandler );
  */
 app.get(
   '/workflow/:id/trace-log',
-  deprecated( { successor: TRACE_LOG_SUCCESSOR, sunset: TRACE_LOG_SUNSET } ),
+  deprecated( { successor: TRACE_LOG_SUCCESSOR, sunset: TRACE_LOG_SUNSET, rel: 'deprecation' } ),
   traceLogHandler
 );
 app.get(
   '/workflow/:id/runs/:rid/trace-log',
-  deprecated( { successor: TRACE_LOG_SUCCESSOR, sunset: TRACE_LOG_SUNSET } ),
+  deprecated( { successor: TRACE_LOG_SUCCESSOR, sunset: TRACE_LOG_SUNSET, rel: 'deprecation' } ),
   traceLogHandler
 );
 
@@ -1299,7 +1299,7 @@ app.get(
  *   get:
  *     deprecated: true
  *     summary: "[Deprecated] Get paginated workflow execution history"
- *     description: Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
+ *     description: Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). Scheduled for removal after 2027-02-01.
  *     parameters:
  *       - in: path
  *         name: id
@@ -1376,7 +1376,7 @@ app.get(
  *   get:
  *     deprecated: true
  *     summary: "[Deprecated] Get paginated workflow execution history for a specific run"
- *     description: Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
+ *     description: Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). Scheduled for removal after 2027-02-01.
  *     parameters:
  *       - in: path
  *         name: id
@@ -1454,12 +1454,12 @@ app.get(
 const historyHandler = createWorkflowHistoryHandler( client );
 app.get(
   '/workflow/:id/history',
-  deprecated( { successor: HISTORY_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  deprecated( { successor: HISTORY_SUCCESSOR, sunset: HISTORY_SUNSET, rel: 'deprecation' } ),
   historyHandler
 );
 app.get(
   '/workflow/:id/runs/:rid/history',
-  deprecated( { successor: HISTORY_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  deprecated( { successor: HISTORY_SUCCESSOR, sunset: HISTORY_SUNSET, rel: 'deprecation' } ),
   historyHandler
 );
 
@@ -1568,12 +1568,12 @@ app.get(
 const historyStreamHandler = createWorkflowHistoryStreamHandler( client );
 app.get(
   '/workflow/:id/history/stream',
-  deprecated( { successor: HISTORY_STREAM_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  deprecated( { successor: HISTORY_STREAM_SUCCESSOR, sunset: HISTORY_SUNSET, rel: 'deprecation' } ),
   historyStreamHandler
 );
 app.get(
   '/workflow/:id/runs/:rid/history/stream',
-  deprecated( { successor: HISTORY_STREAM_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  deprecated( { successor: HISTORY_STREAM_SUCCESSOR, sunset: HISTORY_SUNSET, rel: 'deprecation' } ),
   historyStreamHandler
 );
 

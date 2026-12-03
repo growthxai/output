@@ -1650,7 +1650,7 @@
       "get": {
         "deprecated": true,
         "summary": "[Deprecated] Get paginated workflow execution history",
-        "description": "Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.",
+        "description": "Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). Scheduled for removal after 2027-02-01.",
         "parameters": [
           {
             "in": "path",
@@ -1755,7 +1755,7 @@
       "get": {
         "deprecated": true,
         "summary": "[Deprecated] Get paginated workflow execution history for a specific run",
-        "description": "Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.",
+        "description": "Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). Scheduled for removal after 2027-02-01.",
         "parameters": [
           {
             "in": "path",

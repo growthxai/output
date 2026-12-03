@@ -1862,7 +1862,7 @@ export const getGetWorkflowIdHistoryUrl = (id: string,
 }
 
 /**
- * Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
+ * Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). Scheduled for removal after 2027-02-01.
  * @deprecated
  * @summary [Deprecated] Get paginated workflow execution history
  */
@@ -1927,7 +1927,7 @@ export const getGetWorkflowIdRunsRidHistoryUrl = (id: string,
 }
 
 /**
- * Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
+ * Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory). Scheduled for removal after 2027-02-01.
  * @deprecated
  * @summary [Deprecated] Get paginated workflow execution history for a specific run
  */

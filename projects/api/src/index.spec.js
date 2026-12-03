@@ -486,7 +486,7 @@ describe( 'API endpoints', () => {
       expect( res.headers.deprecation ).toBe( 'true' );
       expect( res.headers.sunset ).toBe( new Date( '2027-01-01T00:00:00Z' ).toUTCString() );
       expect( res.headers.link ).toContain( 'https://docs.output.ai/operations/opentelemetry' );
-      expect( res.headers.link ).toContain( 'rel="successor-version"' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
       expect( mockLogger.warn ).toHaveBeenCalledWith(
         'Deprecated route hit',
         expect.objectContaining( {
@@ -504,7 +504,7 @@ describe( 'API endpoints', () => {
       expect( res.headers.deprecation ).toBe( 'true' );
       expect( res.headers.sunset ).toBe( new Date( '2027-01-01T00:00:00Z' ).toUTCString() );
       expect( res.headers.link ).toContain( 'https://docs.output.ai/operations/opentelemetry' );
-      expect( res.headers.link ).toContain( 'rel="successor-version"' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
     } );
 
     it( 'returns 400 when rid is not a valid UUID', async () => {
@@ -530,8 +530,8 @@ describe( 'API endpoints', () => {
       } );
       expect( res.headers.deprecation ).toBe( 'true' );
       expect( res.headers.sunset ).toBe( new Date( '2027-02-01T00:00:00Z' ).toUTCString() );
-      expect( res.headers.link ).toContain( 'https://docs.temporal.io/develop/typescript/best-practices/testing-suite' );
-      expect( res.headers.link ).toContain( 'rel="successor-version"' );
+      expect( res.headers.link ).toContain( 'https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
     } );
 
     it( 'returns 400 when pageToken is provided without runId', async () => {
@@ -550,7 +550,7 @@ describe( 'API endpoints', () => {
       } ) );
       expect( res.headers.deprecation ).toBe( 'true' );
       expect( res.headers.sunset ).toBe( new Date( '2027-02-01T00:00:00Z' ).toUTCString() );
-      expect( res.headers.link ).toContain( 'https://docs.temporal.io/develop/typescript/best-practices/testing-suite' );
+      expect( res.headers.link ).toContain( 'https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory' );
     } );
 
     it( 'allows pageToken without query runId when runId is in path', async () => {
@@ -585,7 +585,7 @@ describe( 'API endpoints', () => {
       expect( res.headers.link ).toContain(
         'https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest'
       );
-      expect( res.headers.link ).toContain( 'rel="successor-version"' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
     } );
 
     it( 'calls streamHistory with correct workflowId', async () => {
