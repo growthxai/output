@@ -21,11 +21,11 @@ The server listens on `OUTPUT_API_PORT` (default `3000`); `./run.sh dev` sets it
 - `POST /workflow/start` - Start workflow asynchronously
 - `GET /workflow/:id/status` - Get workflow status
 - `GET /workflow/:id/result` - Get workflow result
-- `GET /workflow/:id/history` - Get paginated workflow history events
-- `GET /workflow/:id/history/stream` - Stream workflow history events via SSE
-- `GET /workflow/:id/runs/:rid/history` - Get paginated history for a pinned run
-- `GET /workflow/:id/runs/:rid/history/stream` - Stream history for a pinned run via SSE
-- `GET /workflow/:id/trace-log` - Get workflow execution trace
+- `GET /workflow/:id/history` - Deprecated (removed after 2027-02-01). Get paginated workflow history events
+- `GET /workflow/:id/history/stream` - Deprecated (removed after 2027-02-01). Stream workflow history events via SSE
+- `GET /workflow/:id/runs/:rid/history` - Deprecated (removed after 2027-02-01). Get paginated history for a pinned run
+- `GET /workflow/:id/runs/:rid/history/stream` - Deprecated (removed after 2027-02-01). Stream history for a pinned run via SSE
+- `GET /workflow/:id/trace-log` - Deprecated (removed after 2027-01-01). Get workflow execution trace
 - `PATCH /workflow/:id/stop` - Stop workflow execution
 - `GET /workflow/catalog` - Get default workflow catalog
 - `GET /workflow/catalog/:id` - Get specific catalog by ID
@@ -109,7 +109,7 @@ Errors are logged with structured context:
 | `OUTPUT_AWS_SECRET_ACCESS_KEY` | AWS secret key for S3 trace fetching |
 | `OUTPUT_AWS_REGION` | AWS region for S3 (default: us-west-1) |
 
-The AWS credentials are used by the `/workflow/:id/trace-log` endpoint to fetch remote trace files stored in S3.
+The AWS credentials are used by the deprecated `/workflow/:id/trace-log` endpoint to fetch remote trace files stored in S3. That endpoint is removed after 2027-01-01.
 
 ## Editing the API
 

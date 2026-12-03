@@ -289,7 +289,7 @@ When a workflow calls [continueAsNew](/workflows/context#continueasnew), the tra
 You can access traces in three ways:
 
 - **Directly** — Open the JSON files at `logs/runs/<workflowName>/`
-- **Via API** — See [Get workflow trace log](/api#get-workflow-trace-log)
+- **Via API** — Deprecated, removed after 2027-01-01. See [Get workflow trace log](/api#debugging). New work should use [OpenTelemetry](/operations/opentelemetry).
 - **Via CLI** — See [output workflow cost](/packages/cli#output-workflow-cost)
 
 The CLI never reads S3 itself. `output workflow cost` fetches traces through the API's trace-log endpoint, and the API reads remote traces from S3. The API's AWS credentials therefore need `s3:GetObject` and `s3:ListBucket` on the trace bucket — see [API Configuration](/api/configuration#aws-credential-permissions).

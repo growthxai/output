@@ -479,17 +479,32 @@ describe( 'API endpoints', () => {
   } );
 
   describe( 'GET /workflow/:id/trace-log (latest shortcut)', () => {
-    it( 'returns local trace path when trace is stored locally', async () => {
+    it( 'returns local trace path when trace is stored locally and sets deprecation headers', async () => {
       const res = await request( `http://localhost:${PORT}` ).get( '/workflow/w1/trace-log' ).expect( 200 );
       expect( res.body ).toEqual( { source: 'local', runId: 'r1', localPath: '/tmp/trace.json' } );
       expect( mockClient.workflow.getResult ).toHaveBeenCalledWith( 'w1', undefined );
+      expect( res.headers.deprecation ).toBe( 'true' );
+      expect( res.headers.sunset ).toBe( new Date( '2027-01-01T00:00:00Z' ).toUTCString() );
+      expect( res.headers.link ).toContain( 'https://docs.output.ai/operations/opentelemetry' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
+      expect( mockLogger.warn ).toHaveBeenCalledWith(
+        'Deprecated route hit',
+        expect.objectContaining( {
+          path: '/workflow/w1/trace-log',
+          successor: 'https://docs.output.ai/operations/opentelemetry'
+        } )
+      );
     } );
   } );
 
   describe( 'GET /workflow/:id/runs/:rid/trace-log (pinned)', () => {
-    it( 'forwards the pinned runId to the client', async () => {
-      await request( `http://localhost:${PORT}` ).get( `/workflow/w1/runs/${RID}/trace-log` ).expect( 200 );
+    it( 'forwards the pinned runId to the client and sets deprecation headers', async () => {
+      const res = await request( `http://localhost:${PORT}` ).get( `/workflow/w1/runs/${RID}/trace-log` ).expect( 200 );
       expect( mockClient.workflow.getResult ).toHaveBeenCalledWith( 'w1', RID );
+      expect( res.headers.deprecation ).toBe( 'true' );
+      expect( res.headers.sunset ).toBe( new Date( '2027-01-01T00:00:00Z' ).toUTCString() );
+      expect( res.headers.link ).toContain( 'https://docs.output.ai/operations/opentelemetry' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
     } );
 
     it( 'returns 400 when rid is not a valid UUID', async () => {
@@ -499,7 +514,7 @@ describe( 'API endpoints', () => {
   } );
 
   describe( 'GET /workflow/:id/history', () => {
-    it( 'returns 200 with expected shape', async () => {
+    it( 'returns 200 with expected shape and sets deprecation headers', async () => {
       const res = await request( `http://localhost:${PORT}` ).get( '/workflow/w1/history' ).expect( 200 );
       expect( res.body ).toMatchObject( {
         workflow: { workflowId: 'w1', status: 'running' },
@@ -513,6 +528,10 @@ describe( 'API endpoints', () => {
         includePayloads: false,
         longPollTimeoutMs: undefined
       } );
+      expect( res.headers.deprecation ).toBe( 'true' );
+      expect( res.headers.sunset ).toBe( new Date( '2027-02-01T00:00:00Z' ).toUTCString() );
+      expect( res.headers.link ).toContain( 'https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory' );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
     } );
 
     it( 'returns 400 when pageToken is provided without runId', async () => {
@@ -524,11 +543,14 @@ describe( 'API endpoints', () => {
   } );
 
   describe( 'GET /workflow/:id/runs/:rid/history', () => {
-    it( 'passes pinned runId from path to client', async () => {
-      await request( `http://localhost:${PORT}` ).get( `/workflow/w1/runs/${RID}/history` ).expect( 200 );
+    it( 'passes pinned runId from path to client and sets deprecation headers', async () => {
+      const res = await request( `http://localhost:${PORT}` ).get( `/workflow/w1/runs/${RID}/history` ).expect( 200 );
       expect( mockClient.workflow.getHistory ).toHaveBeenCalledWith( 'w1', expect.objectContaining( {
         runId: RID
       } ) );
+      expect( res.headers.deprecation ).toBe( 'true' );
+      expect( res.headers.sunset ).toBe( new Date( '2027-02-01T00:00:00Z' ).toUTCString() );
+      expect( res.headers.link ).toContain( 'https://typescript.temporal.io/api/interfaces/client.WorkflowHandle#fetchhistory' );
     } );
 
     it( 'allows pageToken without query runId when runId is in path', async () => {
@@ -549,7 +571,7 @@ describe( 'API endpoints', () => {
       yield { type: 'done', reason: 'WORKFLOW_EXECUTION_COMPLETED' };
     } )();
 
-    it( 'returns 200 with text/event-stream content type', async () => {
+    it( 'returns 200 with text/event-stream content type and sets deprecation headers', async () => {
       mockClient.workflow.streamHistory.mockReturnValue( makeStreamGen( {
         workflowId: 'w1', runId: 'r1', status: 'completed',
         startTime: null, closeTime: null, historyLength: 1, taskQueue: 'default'
@@ -558,6 +580,12 @@ describe( 'API endpoints', () => {
         .get( '/workflow/w1/history/stream' )
         .expect( 200 );
       expect( res.headers['content-type'] ).toMatch( /text\/event-stream/ );
+      expect( res.headers.deprecation ).toBe( 'true' );
+      expect( res.headers.sunset ).toBe( new Date( '2027-02-01T00:00:00Z' ).toUTCString() );
+      expect( res.headers.link ).toContain(
+        'https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest'
+      );
+      expect( res.headers.link ).toContain( 'rel="deprecation"' );
     } );
 
     it( 'calls streamHistory with correct workflowId', async () => {
@@ -571,15 +599,20 @@ describe( 'API endpoints', () => {
       expect( mockClient.workflow.streamHistory ).toHaveBeenCalledWith( 'w1', expect.any( Object ) );
     } );
 
-    it( 'pinned run variant calls streamHistory with path runId', async () => {
+    it( 'pinned run variant calls streamHistory with path runId and sets deprecation headers', async () => {
       mockClient.workflow.streamHistory.mockReturnValue( makeStreamGen( {
         workflowId: 'w1', runId: RID, status: 'running',
         startTime: null, closeTime: null, historyLength: 1, taskQueue: 'default'
       } ) );
-      await request( `http://localhost:${PORT}` )
+      const res = await request( `http://localhost:${PORT}` )
         .get( `/workflow/w1/runs/${RID}/history/stream` )
         .expect( 200 );
       expect( mockClient.workflow.streamHistory ).toHaveBeenCalledWith( 'w1', expect.objectContaining( { runId: RID } ) );
+      expect( res.headers.deprecation ).toBe( 'true' );
+      expect( res.headers.sunset ).toBe( new Date( '2027-02-01T00:00:00Z' ).toUTCString() );
+      expect( res.headers.link ).toContain(
+        'https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest'
+      );
     } );
   } );
 
