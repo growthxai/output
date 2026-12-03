@@ -1,7 +1,5 @@
 # AGENTS.md
 
-This file provides guidance to coding agents when working with the Output.ai (often referred as just Output) framework codebase.
-
 ## Project Overview
 
 Output.ai is an AI framework for building reliable production-ready LLM workflows & agents. It contains multiple NPM packages and supporting infrastructure with best AI engineering practices baked-in. Under the hood, the Output framework uses Temporal.io as the execution layer.
@@ -18,15 +16,98 @@ This monorepo uses **pnpm workspaces** with a `pnpm-workspace.yaml` and `pnpm-lo
 
 1. Always base your code on existing code patterns and project hierarchical organization.
 2. When developing test workflows, use the existing workflows in `test_workflows/` as reference.
-3. Maintain TypeScript definitions alongside JavaScript implementations.
-4. Prefer a functional approach over an object-oriented approach; avoid classes/inheritance unless absolutely necessary.
-5. DO NOT opt out of linting rules or change the linting rules unless specifically requested by the user.
-6. Always ask the user if they would like to update the documentation after any new changes.
-7. Before opening a PR, read [RELEASING.md](RELEASING.md) for what a change needs to ship, such as a changeset.
+3. Every change that affects public behavior (APIs, CLI commands and flags, configuration, errors, defaults) must update the matching pages in [docs/guides/](docs/guides/) in the same change.
+4. Before opening a PR, read [RELEASING.md](RELEASING.md) for what a change needs to ship, such as a changeset.
+
+## Public repository
+
+This repository and everything written about it are public. The tools and documents the team uses to plan and discuss work are private, and readers here cannot open them.
+
+- Never reference private material: no ticket or issue IDs from private trackers, no links to private documents, chats, dashboards, or repositories, and no titles or quotes copied from them.
+- This applies to everything that ships or is visible publicly: commit messages, branch names, PR titles, descriptions and comments, changesets, code, comments, docs, tests and fixtures.
+- Explain the problem and the change in the text itself, so it stands on its own without the private source.
+- Links to public resources (this repository's issues and PRs, public docs, specs) are fine.
+
+## Code style
+
+- Keep edits minimal and focused on the task. No drive-by refactors. Keep answers and diffs succinct: include only what the task requires.
+- Preserve the existing indentation and formatting of the files you edit.
+- Write JavaScript as ESM. Use TypeScript only where the feature or folder is already TypeScript, such as the CLI.
+- Give every public-facing exported JS file a sibling `.d.ts` file with its public types. Document those declarations with valid TSDoc: `@param name - description`, `@returns`, `@example`, with no `{Type}` annotations, since the declaration carries the types.
+- Give exported functions in JS files a brief JSDoc block with valid tags: `@param {Type} name - description`, `@returns {Type}`.
+- Follow the ESLint config (`eslint.config.js`) and do not change it unless the user asks. Never disable a rule in code, with one exception: `consistent-return`, when an explicit `return undefined;` is required. Lint enforces single quotes and a 150-character line length. Comments are exempt from the line length, so do not break comment blocks to fit it.
+- Avoid mutation: do not modify arguments, reassign variables, or use `let`; use `const` and closures. A single mutable state object is acceptable when it keeps the code simpler.
+- Avoid nested loops. Transform data with array methods (`map`, `filter`, `reduce`, `flatMap`), and use recursion when the iteration does not fit them.
+- Keep nesting shallow: use guard clauses and early returns when they make the code shorter and easier to read.
+
+## Naming
+
+### Functions
+
+- Every function starts with a verb, pure or not: `parseRenderLogEntry`, `convertKgToPounds`, `fetchLogs`, `postSlack`.
+- A noun usually follows. Omit it only when the intent is clear on its own: `run`, `execute`.
+- Predicates start with `is`, `has`, `can` or `should`: `isLowValue`, `shouldInvestigate`. Not `valid()` or `changed()`.
+- Comparators are functions too: `.sort( compareBySeverity )`, not `bySeverity`.
+
+### Classes
+
+- Methods start with a verb. Omit the noun when it is the class itself: `incident.observe()`, `car.brake()`.
+  Keep it when the method acts on something else: `execution.addIncident()`, not `execution.add()`.
+- Conversion methods may start with `to` / `from`: `toJSON`, `fromJSON`, static `Incident.fromJSON( json )`.
+- Getters are nouns: `incident.status`, `execution.incidents`. Boolean getters use `is` / `has`: `incident.isResolved`.
+- Never use `withX`, mutating or copy-returning; both read the same at the call site.
+  Use a mutating verb (`setX`, `addX`) or a factory instead.
+
+### Values
+
+- Constants and variables are nouns: `maxSamples`, `logs`, `incidentsByFingerprint`.
+  A function named like a value (`incidentText`, `storeKey`) is a bug in naming; use `formatIncident`, `buildStoreKey`.
+
+### Reserved verbs
+
+Use the same verb for the same act:
+
+| Verb | Meaning |
+|---|---|
+| `fetch` | One remote call |
+| `collect` | Gathers a whole source |
+| `parse` | Raw text to a structure |
+| `build` | Pure construction of a value |
+| `format` | Text for humans (Slack, logs) |
+| `create` | Factory returning a new object or client |
+
+## Plain punctuation
+
+In source, comments, generated docs, changelogs, and UI copy authored in this repo, prefer characters anyone can type without a cheatsheet.
+
+- Use `-` not `—` (em dash), `–` (en dash), or `·` (middle dot)
+- Use `->` or plain words (`to`, `from`) not `→`
+- Use `...` not `…`
+- Use straight quotes `'` / `"` not `‘’` / `“”`
+
+## Writing tests
+
+- Use Vitest.
+- One spec file tests one source file. Mock the module's external dependencies (other modules, Temporal, network, file system, clock) so a failure points at the file under test. Do not mock trivial pure helpers when the real one is simpler.
+- Put the spec next to the file it tests, with the same name and a `.spec` suffix in the source's language: `foo.js` -> `foo.spec.js`, `foo.ts` -> `foo.spec.ts`.
+- Keep tests deterministic: no real network, timers, randomness, or wall-clock time; fake or inject them.
+- Keep tests file-system independent. Tests that intentionally cross real boundaries are integration tests: name them `*.integration.test.{js,ts}`, which run only under `vitest.integration.config.js`.
+- Avoid duplicate tests. Before adding a case, check whether the spec (or a lower-level spec) already covers that behavior; extend an existing case instead of adding a near copy.
+
+## Dependencies and supply chain
+
+- Do not add, update, install, or regenerate dependencies unless the user explicitly asks. This includes `pnpm-lock.yaml`.
+- Install from the lockfile only: `pnpm install --frozen-lockfile`, never `npm ci` or a plain `pnpm install`.
+- Run every install through [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain), which blocks known-malicious and too-recent packages. Install it in the same shell or container and put its shims first on `PATH` before any install, including scripts that install, such as `./ops/validate.sh`:
+  `set -o pipefail && curl -fsSL https://github.com/AikidoSec/safe-chain/releases/latest/download/install-safe-chain.sh | sh -s -- --ci && export PATH="$HOME/.safe-chain/shims:$HOME/.safe-chain/bin:$PATH"`
+- Never bypass Safe Chain (`--safe-chain-skip-minimum-package-age`, exclusions, or similar) unless the user explicitly asks for that exact bypass.
+- Never weaken or bypass the package manager's supply-chain settings in `pnpm-workspace.yaml` and `.npmrc` unless the user explicitly asks for that exact change. That covers the minimum release age (`minimumReleaseAge`, `min-release-age`) and its exclude list, `ignoreScripts` / `ignore-scripts`, `strictDepBuilds`, `blockExoticSubdeps`, `trustPolicy`, `allow-git`, `allow-remote`, and the audit levels. Do not edit them, do not add entries to `minimumReleaseAgeExclude`, and do not override them with CLI flags (such as `--ignore-scripts=false`) or environment variables. When an install fails because of one of these settings, stop and report it instead of working around it.
 
 ## How to confirm you've made changes successfully
 
-- Full CI-equivalent check (install, lint, build, tests, docs in Docker): `./run.sh validate`
-- Targeted tests: `pnpm test <paths>`
+Run checks in Docker with the `node:24.15.0` image, the same one CI uses, not directly on the host.
+
+- Full CI-equivalent check (install, lint, build, tests, docs): `./run.sh validate`. It activates Safe Chain and runs `./ops/validate.sh` in the container; do not replace that script with a subset of its steps when full CI parity is needed.
+- Targeted tests: run `npx vitest run <paths>` in a `node:24.15.0` container, after activating Safe Chain, `corepack enable`, and `pnpm install --frozen-lockfile`.
 - Running system: `./run.sh dev`, then from a separate terminal:
   `curl -X POST http://localhost:3001/workflow/run -H "Content-Type: application/json" -d '{"workflowName": "simple", "input": {"values": [1, 2, 3, 4, 5]}}'`
