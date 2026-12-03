@@ -44,6 +44,13 @@ jobs:
             echo 'EOF_PROMPT'
           } >> "$GITHUB_OUTPUT"
 
+      # Previous runs, replies and maintainer comments, pre-fetched so the agent needs no write-capable API tools.
+      - name: Collect PR history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/collect_pr_history.mjs "${{ github.event.pull_request.number }}" > .pr_review_history.md
+
       # Pin to commit SHA (not floating @v1). Bump deliberately when upgrading.
       - name: Run PR review
         id: review
@@ -53,6 +60,7 @@ jobs:
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
+            HISTORY FILE: .pr_review_history.md
 
             ${{ steps.prompt.outputs.text }}
           claude_args: |
@@ -62,5 +70,6 @@ jobs:
       - name: Post review comment
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           STRUCTURED_OUTPUT: ${{ steps.review.outputs.structured_output }}
         run: node .github/scripts/post_pr_review_comment.mjs "${{ github.event.pull_request.number }}"
