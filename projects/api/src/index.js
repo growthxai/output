@@ -19,6 +19,18 @@ import { promisify } from 'node:util';
 // 90 days after the PR that introduces the pinned-run scheme.
 const PINNED_MUTATION_SUNSET = new Date( '2026-07-16T00:00:00Z' ).toUTCString();
 
+// Sunset date for the deprecated `/workflow/.../trace-log` endpoints. Trace-backed tooling
+// is replaced by OpenTelemetry; see https://docs.output.ai/operations/opentelemetry.
+const TRACE_LOG_SUNSET = new Date( '2027-01-01T00:00:00Z' ).toUTCString();
+const TRACE_LOG_SUCCESSOR = 'https://docs.output.ai/operations/opentelemetry';
+
+// Sunset date for the deprecated `/workflow/.../history` and `/history/stream` endpoints.
+// Callers should read history from the Temporal TypeScript SDK instead.
+const HISTORY_SUNSET = new Date( '2027-02-01T00:00:00Z' ).toUTCString();
+const HISTORY_SUCCESSOR = 'https://docs.temporal.io/develop/typescript/best-practices/testing-suite';
+const HISTORY_STREAM_SUCCESSOR =
+  'https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest';
+
 // Identifier shape for values that flow into Temporal visibility queries
 // (`catalog` and `workflowType`). Mirrors the `OUTPUT_CATALOG_ID` regex from
 // `@outputai/core` so a worker-routable id always satisfies the API too.
@@ -1204,8 +1216,9 @@ app.get( '/workflow/:id/runs/:rid/input', inputHandler );
  * @swagger
  * /workflow/{id}/trace-log:
  *   get:
- *     summary: Get workflow trace log data (latest run)
- *     description: Returns trace data for the latest run of the given workflow. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path. To pin a specific run, use `/workflow/{id}/runs/{rid}/trace-log`.
+ *     deprecated: true
+ *     summary: "[Deprecated] Get workflow trace log data (latest run)"
+ *     description: Returns trace data for the latest run of the given workflow. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path. To pin a specific run, use `/workflow/{id}/runs/{rid}/trace-log`. Deprecated; use OpenTelemetry instead (https://docs.output.ai/operations/opentelemetry). Scheduled for removal after 2027-01-01.
  *     parameters:
  *      - in: path
  *        name: id
@@ -1233,8 +1246,9 @@ app.get( '/workflow/:id/runs/:rid/input', inputHandler );
  *
  * /workflow/{id}/runs/{rid}/trace-log:
  *   get:
- *     summary: Get workflow trace log data for a specific run
- *     description: Returns trace data for a pinned workflow run. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path.
+ *     deprecated: true
+ *     summary: "[Deprecated] Get workflow trace log data for a specific run"
+ *     description: Returns trace data for a pinned workflow run. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path. Deprecated; use OpenTelemetry instead (https://docs.output.ai/operations/opentelemetry). Scheduled for removal after 2027-01-01.
  *     parameters:
  *      - in: path
  *        name: id
@@ -1268,15 +1282,24 @@ app.get( '/workflow/:id/runs/:rid/input', inputHandler );
  *       500:
  *         $ref: '#/components/responses/InternalServerError'
  */
-app.get( '/workflow/:id/trace-log', traceLogHandler );
-app.get( '/workflow/:id/runs/:rid/trace-log', traceLogHandler );
+app.get(
+  '/workflow/:id/trace-log',
+  deprecated( { successor: TRACE_LOG_SUCCESSOR, sunset: TRACE_LOG_SUNSET } ),
+  traceLogHandler
+);
+app.get(
+  '/workflow/:id/runs/:rid/trace-log',
+  deprecated( { successor: TRACE_LOG_SUCCESSOR, sunset: TRACE_LOG_SUNSET } ),
+  traceLogHandler
+);
 
 /**
  * @swagger
  * /workflow/{id}/history:
  *   get:
- *     summary: Get paginated workflow execution history
- *     description: Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only.
+ *     deprecated: true
+ *     summary: "[Deprecated] Get paginated workflow execution history"
+ *     description: Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
  *     parameters:
  *       - in: path
  *         name: id
@@ -1351,7 +1374,9 @@ app.get( '/workflow/:id/runs/:rid/trace-log', traceLogHandler );
  *
  * /workflow/{id}/runs/{rid}/history:
  *   get:
- *     summary: Get paginated workflow execution history for a specific run
+ *     deprecated: true
+ *     summary: "[Deprecated] Get paginated workflow execution history for a specific run"
+ *     description: Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
  *     parameters:
  *       - in: path
  *         name: id
@@ -1427,14 +1452,23 @@ app.get( '/workflow/:id/runs/:rid/trace-log', traceLogHandler );
  *         $ref: '#/components/responses/InternalServerError'
  */
 const historyHandler = createWorkflowHistoryHandler( client );
-app.get( '/workflow/:id/history', historyHandler );
-app.get( '/workflow/:id/runs/:rid/history', historyHandler );
+app.get(
+  '/workflow/:id/history',
+  deprecated( { successor: HISTORY_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  historyHandler
+);
+app.get(
+  '/workflow/:id/runs/:rid/history',
+  deprecated( { successor: HISTORY_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  historyHandler
+);
 
 /**
  * @swagger
  * /workflow/{id}/history/stream:
  *   get:
- *     summary: Stream workflow history events via Server-Sent Events
+ *     deprecated: true
+ *     summary: "[Deprecated] Stream workflow history events via Server-Sent Events"
  *     description: >
  *       Opens a persistent SSE connection that delivers Temporal workflow history
  *       events in real time. Emits named events: `workflow` (metadata, once),
@@ -1447,6 +1481,10 @@ app.get( '/workflow/:id/runs/:rid/history', historyHandler );
  *       `{ error, message, workflowId, runId }`. Errors before the stream opens are returned as
  *       JSON HTTP responses (400/404); once open, failures arrive as a `server_error` event.
  *       Supports reconnect via `Last-Event-ID` header or `lastEventId` query param.
+ *       Deprecated; use Temporal `Connection.workflowService.getWorkflowExecutionHistory` with
+ *       `waitNewEvent` instead
+ *       (https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest).
+ *       Scheduled for removal after 2027-02-01.
  *     parameters:
  *       - in: path
  *         name: id
@@ -1480,8 +1518,14 @@ app.get( '/workflow/:id/runs/:rid/history', historyHandler );
  *         $ref: '#/components/responses/InternalServerError'
  * /workflow/{id}/runs/{rid}/history/stream:
  *   get:
- *     summary: Stream pinned-run workflow history events via Server-Sent Events
- *     description: Same as /workflow/{id}/history/stream but targets a specific run ID.
+ *     deprecated: true
+ *     summary: "[Deprecated] Stream pinned-run workflow history events via Server-Sent Events"
+ *     description: >
+ *       Same as /workflow/{id}/history/stream but targets a specific run ID. Deprecated; use
+ *       Temporal `Connection.workflowService.getWorkflowExecutionHistory` with `waitNewEvent`
+ *       instead
+ *       (https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest).
+ *       Scheduled for removal after 2027-02-01.
  *     parameters:
  *       - in: path
  *         name: id
@@ -1522,8 +1566,16 @@ app.get( '/workflow/:id/runs/:rid/history', historyHandler );
  *         $ref: '#/components/responses/InternalServerError'
  */
 const historyStreamHandler = createWorkflowHistoryStreamHandler( client );
-app.get( '/workflow/:id/history/stream', historyStreamHandler );
-app.get( '/workflow/:id/runs/:rid/history/stream', historyStreamHandler );
+app.get(
+  '/workflow/:id/history/stream',
+  deprecated( { successor: HISTORY_STREAM_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  historyStreamHandler
+);
+app.get(
+  '/workflow/:id/runs/:rid/history/stream',
+  deprecated( { successor: HISTORY_STREAM_SUCCESSOR, sunset: HISTORY_SUNSET } ),
+  historyStreamHandler
+);
 
 /**
  * @swagger

@@ -1732,8 +1732,9 @@ export const getGetWorkflowIdTraceLogUrl = (id: string,) => {
 }
 
 /**
- * Returns trace data for the latest run of the given workflow. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path. To pin a specific run, use `/workflow/{id}/runs/{rid}/trace-log`.
- * @summary Get workflow trace log data (latest run)
+ * Returns trace data for the latest run of the given workflow. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path. To pin a specific run, use `/workflow/{id}/runs/{rid}/trace-log`. Deprecated; use OpenTelemetry instead (https://docs.output.ai/operations/opentelemetry). Scheduled for removal after 2027-01-01.
+ * @deprecated
+ * @summary [Deprecated] Get workflow trace log data (latest run)
  */
 export const getWorkflowIdTraceLog = async (id: string, options?: Parameters<typeof customFetchInstance>[1]): Promise<getWorkflowIdTraceLogResponse> => {
 
@@ -1797,8 +1798,9 @@ export const getGetWorkflowIdRunsRidTraceLogUrl = (id: string,
 }
 
 /**
- * Returns trace data for a pinned workflow run. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path.
- * @summary Get workflow trace log data for a specific run
+ * Returns trace data for a pinned workflow run. If trace is stored remotely (S3), fetches and returns the data inline, unless it is over 256 MB, in which case it responds 413 with a signed `downloadUrl` and `X-Trace-Size` and `X-Trace-Max-Size` headers. If trace is local only, returns the local path. Deprecated; use OpenTelemetry instead (https://docs.output.ai/operations/opentelemetry). Scheduled for removal after 2027-01-01.
+ * @deprecated
+ * @summary [Deprecated] Get workflow trace log data for a specific run
  */
 export const getWorkflowIdRunsRidTraceLog = async (id: string,
     rid: string, options?: Parameters<typeof customFetchInstance>[1]): Promise<getWorkflowIdRunsRidTraceLogResponse> => {
@@ -1860,8 +1862,9 @@ export const getGetWorkflowIdHistoryUrl = (id: string,
 }
 
 /**
- * Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only.
- * @summary Get paginated workflow execution history
+ * Returns decoded Temporal history events with optional payload inclusion. First page includes workflow metadata; subsequent pages return events only. Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
+ * @deprecated
+ * @summary [Deprecated] Get paginated workflow execution history
  */
 export const getWorkflowIdHistory = async (id: string,
     params?: GetWorkflowIdHistoryParams, options?: Parameters<typeof customFetchInstance>[1]): Promise<getWorkflowIdHistoryResponse> => {
@@ -1924,7 +1927,9 @@ export const getGetWorkflowIdRunsRidHistoryUrl = (id: string,
 }
 
 /**
- * @summary Get paginated workflow execution history for a specific run
+ * Deprecated; use the Temporal TypeScript SDK `WorkflowHandle.fetchHistory()` instead (https://docs.temporal.io/develop/typescript/best-practices/testing-suite). Scheduled for removal after 2027-02-01.
+ * @deprecated
+ * @summary [Deprecated] Get paginated workflow execution history for a specific run
  */
 export const getWorkflowIdRunsRidHistory = async (id: string,
     rid: string,
@@ -1987,8 +1992,9 @@ export const getGetWorkflowIdHistoryStreamUrl = (id: string,
 }
 
 /**
- * Opens a persistent SSE connection that delivers Temporal workflow history events in real time. Emits named events: `workflow` (metadata, once), `history` (event batches), `done` (terminal state), `server_error` (post-flush errors). The `done` event carries `{ reason, newRunId? }` where `reason` is the terminal Temporal event type (`WORKFLOW_EXECUTION_COMPLETED`, `WORKFLOW_EXECUTION_FAILED`, `WORKFLOW_EXECUTION_TIMED_OUT`, `WORKFLOW_EXECUTION_CANCELED`, `WORKFLOW_EXECUTION_TERMINATED`, `WORKFLOW_EXECUTION_CONTINUED_AS_NEW`) and `newRunId` is present only when the terminal event chains a follow-on run. `server_error` carries `{ error, message, workflowId, runId }`. Errors before the stream opens are returned as JSON HTTP responses (400/404); once open, failures arrive as a `server_error` event. Supports reconnect via `Last-Event-ID` header or `lastEventId` query param.
- * @summary Stream workflow history events via Server-Sent Events
+ * Opens a persistent SSE connection that delivers Temporal workflow history events in real time. Emits named events: `workflow` (metadata, once), `history` (event batches), `done` (terminal state), `server_error` (post-flush errors). The `done` event carries `{ reason, newRunId? }` where `reason` is the terminal Temporal event type (`WORKFLOW_EXECUTION_COMPLETED`, `WORKFLOW_EXECUTION_FAILED`, `WORKFLOW_EXECUTION_TIMED_OUT`, `WORKFLOW_EXECUTION_CANCELED`, `WORKFLOW_EXECUTION_TERMINATED`, `WORKFLOW_EXECUTION_CONTINUED_AS_NEW`) and `newRunId` is present only when the terminal event chains a follow-on run. `server_error` carries `{ error, message, workflowId, runId }`. Errors before the stream opens are returned as JSON HTTP responses (400/404); once open, failures arrive as a `server_error` event. Supports reconnect via `Last-Event-ID` header or `lastEventId` query param. Deprecated; use Temporal `Connection.workflowService.getWorkflowExecutionHistory` with `waitNewEvent` instead (https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest). Scheduled for removal after 2027-02-01.
+ * @deprecated
+ * @summary [Deprecated] Stream workflow history events via Server-Sent Events
  */
 export const getWorkflowIdHistoryStream = async (id: string,
     params?: GetWorkflowIdHistoryStreamParams, options?: Parameters<typeof customFetchInstance>[1]): Promise<getWorkflowIdHistoryStreamResponse> => {
@@ -2051,8 +2057,9 @@ export const getGetWorkflowIdRunsRidHistoryStreamUrl = (id: string,
 }
 
 /**
- * Same as /workflow/{id}/history/stream but targets a specific run ID.
- * @summary Stream pinned-run workflow history events via Server-Sent Events
+ * Same as /workflow/{id}/history/stream but targets a specific run ID. Deprecated; use Temporal `Connection.workflowService.getWorkflowExecutionHistory` with `waitNewEvent` instead (https://typescript.temporal.io/api/interfaces/proto.temporal.api.workflowservice.v1.IGetWorkflowExecutionHistoryRequest). Scheduled for removal after 2027-02-01.
+ * @deprecated
+ * @summary [Deprecated] Stream pinned-run workflow history events via Server-Sent Events
  */
 export const getWorkflowIdRunsRidHistoryStream = async (id: string,
     rid: string,
