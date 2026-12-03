@@ -15,8 +15,6 @@ export const TAB_LABELS: Record<Tab, string> = {
 export type RunListPaneTab = 'status' | 'input' | 'output';
 export type RunStepPaneTab = 'input' | 'output' | 'meta';
 
-export type RunsView = 'list' | 'detail';
-
 export interface Selection {
   workflowName?: string;
   runId?: string;
@@ -60,7 +58,6 @@ export interface UiState {
   selection: Selection;
   runListPaneTab: RunListPaneTab;
   runStepPaneTab: RunStepPaneTab;
-  runsView: RunsView;
   runModal: RunModalState;
   expandedJson: ExpandedJsonState;
   stepGraph: StepGraphState;
@@ -75,7 +72,6 @@ export interface UiState {
   setSelection: ( selection: Selection ) => void;
   setRunListPaneTab: ( tab: RunListPaneTab ) => void;
   setRunStepPaneTab: ( tab: RunStepPaneTab ) => void;
-  setRunsView: ( view: RunsView ) => void;
   openRunModal: ( workflowName: string, workflowPath?: string ) => void;
   closeRunModal: () => void;
   openExpandedJson: ( value: unknown, title: string ) => void;
@@ -94,7 +90,6 @@ export const UiStateProvider: React.FC<{ children: React.ReactNode }> = ( { chil
   const [ selection, setSelection ] = useState<Selection>( {} );
   const [ runListPaneTab, setRunListPaneTab ] = useState<RunListPaneTab>( 'status' );
   const [ runStepPaneTab, setRunStepPaneTab ] = useState<RunStepPaneTab>( 'output' );
-  const [ runsView, setRunsView ] = useState<RunsView>( 'list' );
   const [ runModal, setRunModal ] = useState<RunModalState>( { open: false, workflowName: '' } );
   const [ expandedJson, setExpandedJson ] = useState<ExpandedJsonState>( { open: false, value: null, title: '' } );
   const [ stepGraph, setStepGraph ] = useState<StepGraphState>( { open: false, run: null } );
@@ -107,31 +102,17 @@ export const UiStateProvider: React.FC<{ children: React.ReactNode }> = ( { chil
     selection,
     runListPaneTab,
     runStepPaneTab,
-    runsView,
     runModal,
     expandedJson,
     stepGraph,
     toasts,
-    setTab: next => {
-      setTab( current => {
-        if ( current === 'runs' && next !== 'runs' ) {
-          setRunsView( 'list' );
-        }
-        return next;
-      } );
-    },
+    setTab,
     nextTab: () => setTab( current => {
       const idx = TAB_ORDER.indexOf( current );
-      if ( current === 'runs' ) {
-        setRunsView( 'list' );
-      }
       return TAB_ORDER[( idx + 1 ) % TAB_ORDER.length];
     } ),
     prevTab: () => setTab( current => {
       const idx = TAB_ORDER.indexOf( current );
-      if ( current === 'runs' ) {
-        setRunsView( 'list' );
-      }
       return TAB_ORDER[( idx - 1 + TAB_ORDER.length ) % TAB_ORDER.length];
     } ),
     openSearch: () => setSearch( prev => ( { open: true, query: prev.query } ) ),
@@ -141,7 +122,6 @@ export const UiStateProvider: React.FC<{ children: React.ReactNode }> = ( { chil
     setSelection,
     setRunListPaneTab,
     setRunStepPaneTab,
-    setRunsView,
     openRunModal: ( workflowName: string, workflowPath?: string ) => setRunModal( { open: true, workflowName, workflowPath } ),
     closeRunModal: () => setRunModal( { open: false, workflowName: '' } ),
     openExpandedJson: ( value: unknown, title: string ) => setExpandedJson( { open: true, value, title } ),
@@ -153,7 +133,7 @@ export const UiStateProvider: React.FC<{ children: React.ReactNode }> = ( { chil
       setToasts( prev => [ ...prev, { id, message, tone } ].slice( -MAX_VISIBLE_TOASTS ) );
     },
     dismissToast: ( id: number ) => setToasts( prev => prev.filter( t => t.id !== id ) )
-  } ), [ tab, search, selection, runListPaneTab, runStepPaneTab, runsView, runModal, expandedJson, stepGraph, toasts ] );
+  } ), [ tab, search, selection, runListPaneTab, runStepPaneTab, runModal, expandedJson, stepGraph, toasts ] );
 
   return <UiStateContext.Provider value={value}>{children}</UiStateContext.Provider>;
 };
