@@ -197,8 +197,7 @@ const DetailPane: React.FC<{
 
 export const RUNS_HINTS = [
   { key: '↑/↓', label: 'navigate' },
-  { key: 'enter', label: 'open' },
-  { key: 'g', label: 'graph' },
+  { key: 'enter', label: 'step graph' },
   { key: '←/→', label: 'switch pane' },
   { key: 'e', label: 'expand' },
   { key: 'o', label: 'temporal' }
@@ -259,10 +258,6 @@ export const RunsPanel: React.FC<{ runs: WorkflowRun[]; height: number }> = ( { 
       return;
     }
     if ( key.return && selectedRun?.workflowId ) {
-      ui.setRunsView( 'detail' );
-      return;
-    }
-    if ( input === 'g' && selectedRun?.workflowId ) {
       ui.openStepGraph( selectedRun );
       return;
     }
@@ -276,7 +271,7 @@ export const RunsPanel: React.FC<{ runs: WorkflowRun[]; height: number }> = ( { 
       const title = formatContentTitle( [ 'Recent Runs', `Workflow "${selectedRun?.workflowType ?? ''}"`, capitalize( activePane ) ] );
       ui.openExpandedJson( content, title );
     }
-  }, { isActive: ui.tab === 'runs' && ui.runsView === 'list' && !ui.search.open && !ui.stepGraph.open } );
+  }, { isActive: ui.tab === 'runs' && !ui.search.open && !ui.stepGraph.open } );
 
   if ( runs.length === 0 ) {
     return (
