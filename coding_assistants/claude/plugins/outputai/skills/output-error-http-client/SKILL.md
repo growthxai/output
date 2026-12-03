@@ -1,6 +1,6 @@
 ---
 name: output-error-http-client
-description: Fix HTTP client misuse in Output SDK steps. Use when seeing untraced requests, missing error details, axios-related errors, HTTP calls aren't being properly logged and retried, or paid API costs are missing from cost reports.
+description: Fix HTTP client misuse in Output SDK steps. Use when seeing untraced requests, missing error details, axios-related errors, HTTP calls aren't being properly logged and retried, or paid API costs never reach cost hooks.
 allowed-tools: [Bash, Read]
 ---
 
@@ -269,11 +269,11 @@ export const fetchData = step( {
 
 ### Symptom
 
-A client wraps a paid third-party API, but its calls never show up in the `API Costs` section of `npx output workflow cost` — they're traced (so tracing works), but their cost is always $0 or absent from the report.
+A client wraps a paid third-party API, but its calls never fire `onHttpCost` - they're traced (so tracing works), but their spend never reaches your cost hooks, so per-run totals leave them out.
 
 ### Root Cause
 
-`npx output workflow cost` only knows about HTTP spend that was explicitly attached with `addRequestCost` from `@outputai/core/http`. Tracing a request is automatic; costing it is not — a client that never calls `addRequestCost` will trace correctly and cost nothing, which is expected for free/internal services but a bug for paid ones.
+`onHttpCost` only fires for HTTP spend that was explicitly attached with `addRequestCost` from `@outputai/core/http`. Tracing a request is automatic; costing it is not — a client that never calls `addRequestCost` will trace correctly and cost nothing, which is expected for free/internal services but a bug for paid ones.
 
 ### Solution
 

@@ -41,7 +41,6 @@ npx output workflow run lead_enrichment acme
 | `output workflow terminate` | Force-stop a workflow |
 | `output workflow reset` | Rerun a workflow from after a completed step |
 | `output workflow debug` | Read a run's Temporal history, children included, as JSON grouped by workflow |
-| `output workflow cost` | Calculate execution cost from a trace |
 | `output workflow test` | Run evaluations against a workflow |
 | `output workflow dataset list` | List datasets for a workflow |
 | `output workflow dataset generate` | Generate a dataset case from a scenario, an input, or a completed run |
@@ -497,7 +496,7 @@ Use `--json` with `output workflow run` or `output workflow result` to print the
 
 #### JSON error format
 
-When a command run with `--json` fails, it writes a JSON error to **stderr** and leaves stdout empty, so a script can read results from stdout and failures from stderr without mixing them. This applies to `run`, `start`, `status`, `result`, `list`, `runs list`, `cost`, `input`, `test`, and `dataset list`. `debug` always prints JSON on stdout and reports failures as plain text on stderr with a non-zero exit code.
+When a command run with `--json` fails, it writes a JSON error to **stderr** and leaves stdout empty, so a script can read results from stdout and failures from stderr without mixing them. This applies to `run`, `start`, `status`, `result`, `list`, `runs list`, `input`, `test`, and `dataset list`. `debug` always prints JSON on stdout and reports failures as plain text on stderr with a non-zero exit code.
 
 ```json
 {
@@ -751,49 +750,6 @@ Standard behavior: stdout carries only data, errors go to stderr, and a failure 
 <Note>
 Temporal's history records an activity's start only for the attempt that ran last. Earlier attempts do not have their own events. The last retry shows up as `attempt` and `lastFailure` on `EVENT_TYPE_ACTIVITY_TASK_STARTED` (the failure of the attempt before it), and on `pendingActivities` while the step is still retrying.
 </Note>
-
-### output workflow cost
-
-Calculate the estimated dollar cost of a workflow execution from its trace. Covers LLM token costs and API service costs. See [Cost Estimation](/costs) for details on pricing configuration and the `config/costs.yml` override file.
-
-```bash
-output workflow cost <workflowId> [tracePath]
-```
-
-<ParamField path="workflowId" type="string" required>
-  Workflow ID to calculate cost for
-</ParamField>
-
-<ParamField path="tracePath" type="string">
-  Path to a local trace JSON file. If omitted, fetches the latest trace for the workflow.
-</ParamField>
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--format, -f` | text | Output format: json, text |
-| `--verbose` | false | Show per-call breakdown with token counts and individual step costs |
-
-<Note>
-When the trace is fetched from the API, remote traces over 256 MB are not loaded. The command stops with `Trace file is too big for this feature. Max size 256 MB, file size <size>`.
-</Note>
-
-```bash
-# Cost from latest trace
-output workflow cost lead_enrichment_QlcADmOM
-
-# Cost from a specific trace file
-output workflow cost lead_enrichment_QlcADmOM logs/runs/lead_enrichment/2026-03-01_trace.json
-
-# Detailed per-call breakdown
-output workflow cost lead_enrichment_QlcADmOM --verbose
-
-# Machine-readable output
-output workflow cost lead_enrichment_QlcADmOM --format json
-```
-
-<Tip>
-If the report shows "Unknown models", add them to `config/costs.yml` in your project root. See [Cost Estimation — Pricing Configuration](/costs#pricing-configuration) for the format.
-</Tip>
 
 ## Evaluation Commands
 

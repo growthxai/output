@@ -3,12 +3,12 @@ title: "Cost Events"
 description: "Monitor normalized LLM usage and cost plus HTTP request costs in real time"
 ---
 
-The [cost estimation CLI](/costs) shows you costs after a workflow finishes. Metering and cost events expose similar data while a workflow runs:
+Metering and cost events report what every LLM call and paid API call costs, as the workflow runs:
 
 - **`onLLMMetering`** - normalized usage and cost of each LLM call, including calls without available pricing.
 - **`onHttpCost`** - emitted when you attach a dollar cost to an HTTP response with [`addRequestCost`](/packages/core/http#attaching-request-cost) from `@outputai/core/http`.
 
-Use them to log spend and usage to your observability stack, trigger alerts, or aggregate costs per workflow over time.
+Use them to log spend and usage to your observability stack, trigger alerts, or [total the cost of each workflow run](#total-cost-per-workflow-run).
 
 <Warning>
 Listening to these events by name with `on()` is deprecated and logs a warning:
@@ -321,3 +321,78 @@ The handler receives an event envelope. The HTTP request cost attribute is avail
 | `payload.requestId` | `string` | Internal id linking this payload to the HTTP trace event for that request. |
 | `payload.url` | `string` | Final response URL (same as `response.url`). |
 | `payload.total` | `number` | Dollar cost passed to `addRequestCost`. |
+
+## Total cost per workflow run
+
+To know what one workflow run cost, emit one flat record per cost event, keyed by run, and let the system that receives them add them up: a `SUM ... GROUP BY` in your log platform, a counter in your metrics backend, or rows in a database. The example below writes each record as one JSON line to stdout, which most log platforms parse into fields.
+
+```typescript src/cost_hooks.ts
+import { onHttpCost, onLLMMetering } from '@outputai/core/hooks';
+
+// USD per million tokens, for models the pricing catalog does not know
+const fallbackRates: Record<string, { input: number; output: number }> = {
+  'acme-ft-summarizer': { input: 3, output: 15 }
+};
+
+const priceFromUsage = ( modelId: string, input: number | null, output: number | null ): number | null => {
+  const rate = fallbackRates[modelId];
+  if ( !rate ) {
+    return null;
+  }
+  return ( ( input ?? 0 ) * rate.input + ( output ?? 0 ) * rate.output ) / 1_000_000;
+};
+
+onLLMMetering( async event => {
+  if ( !event.workflowDetails ) {
+    return;
+  }
+
+  const { usage, cost } = event.payload;
+  const { root, runId, workflowType } = event.workflowDetails;
+
+  console.log( JSON.stringify( {
+    event: 'run_cost',
+    eventId: event.eventId,
+    rootRunId: root?.runId ?? runId,
+    runId,
+    workflowType,
+    kind: 'llm',
+    target: usage.modelId,
+    totalUsd: cost?.total ?? priceFromUsage( usage.modelId, usage.input, usage.output ),
+    costStatus: cost?.status ?? 'unpriced'
+  } ) );
+} );
+
+onHttpCost( async event => {
+  if ( !event.workflowDetails ) {
+    return;
+  }
+
+  const { root, runId, workflowType } = event.workflowDetails;
+
+  console.log( JSON.stringify( {
+    event: 'run_cost',
+    eventId: event.eventId,
+    rootRunId: root?.runId ?? runId,
+    runId,
+    workflowType,
+    kind: 'http',
+    target: new URL( event.payload.url ).host,
+    totalUsd: event.payload.total,
+    costStatus: 'precise'
+  } ) );
+} );
+```
+
+Notice the **run key**: a child workflow shares its root with the parent, so grouping by `rootRunId` folds child workflows into the parent's total, and grouping by `runId` gives one run alone. In the receiving system:
+
+- **Run total** - sum `totalUsd` for one `rootRunId`.
+- **Breakdown** - group the same sum by `kind` and `target`: the model for LLM calls, the host for HTTP calls.
+- **Completeness** - a record with `costStatus` `incomplete` or `unpriced`, or a `null` `totalUsd`, makes the run total a lower bound. Show those records next to the total.
+- **Deduplication** - use `eventId` as the unique key if records can arrive twice.
+
+Prices are adjusted at the source. An LLM call to a model the catalog does not know arrives without a total: price it from `payload.usage` with your own rates, as `fallbackRates` does above, or register its provider with [`extractStepCost`](/packages/core/llm#provider-reported-cost). An HTTP call costs what its client passed to [`addRequestCost`](/packages/core/http#attaching-request-cost), so change the client to change the price.
+
+<Warning>
+Do not keep running totals in memory inside a hook. The steps of one run can execute on different workers, a worker can restart mid-run, and each retried attempt emits its own event, so an in-process map never holds the whole run.
+</Warning>

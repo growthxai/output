@@ -38,7 +38,6 @@ src/
   clients/           # Shared HTTP clients (use @outputai/core/http, not fetch/axios)
   shared/            # Shared utilities across workflows
 config/
-  costs.yml              # Token/API pricing overrides
   credentials.yml.enc    # Encrypted secrets (edit via: output credentials edit)
   credentials.yml.template  # Credential structure reference
 ```

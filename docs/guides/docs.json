@@ -14,7 +14,8 @@
     { "source": "/operations/credentials", "destination": "/packages/core/credentials" },
     { "source": "/packages/http", "destination": "/packages/core/http" },
     { "source": "/packages/llm", "destination": "/packages/core/llm" },
-    { "source": "/packages/evals", "destination": "/packages/core/evals" }
+    { "source": "/packages/evals", "destination": "/packages/core/evals" },
+    { "source": "/costs", "destination": "/costs/cost-events" }
   ],
   "navigation": {
     "tabs": [
@@ -77,7 +78,6 @@
             "group": "Costs",
             "icon": "receipt",
             "pages": [
-              "costs/index",
               "costs/cost-events"
             ]
           },
