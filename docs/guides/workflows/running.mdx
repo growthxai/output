@@ -55,6 +55,18 @@ If the workflow fails, the command prints the error and exits with code 1.
 | `--catalog, -c` | `OUTPUT_CATALOG_ID` | Catalog name (the deprecated `--task-queue, -q` aliases still work) |
 | `--format, -f` | text | Output format: `json`, `text` |
 
+### One-shot local runs
+
+Install the project's npm dependencies and the [Temporal CLI](https://docs.temporal.io/cli) first. On Linux, macOS, or WSL, run:
+
+```bash
+output workflow run lead_enrichment acme --local --json
+```
+
+`--local` runs the project's `output:worker:build` script once, starts a headless Temporal dev server on an isolated loopback port, and runs the installed Output worker. The headless Temporal server and worker are the only services it starts. This mode returns the terminal workflow result and a `logDirectory` containing the build, worker, and Temporal logs.
+
+The command stops its worker and Temporal server on completion or interruption. The development server keeps its workflow history in memory, so use the returned result and local logs for diagnosis. The command allows one local run per checkout because builds share `dist`. Custom search attributes require a configured Temporal namespace and are unavailable in this mode.
+
 ## Starting a Workflow Asynchronously
 
 `output workflow start` fires off a workflow without waiting. It returns a workflow ID immediately:
