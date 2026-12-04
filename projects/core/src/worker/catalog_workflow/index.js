@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { METADATA_ACCESS_SYMBOL } from '#consts';
 import { Catalog, CatalogActivity, CatalogWorkflow } from './catalog.js';
@@ -26,6 +25,8 @@ const convertToJsonSchema = schema => {
   }
 };
 
+const compareByName = ( a, b ) => a.name.localeCompare( b.name, 'en' );
+
 /**
  * Converts the list of workflows and the activities into the catalog information.
  *
@@ -36,13 +37,13 @@ const convertToJsonSchema = schema => {
  * @returns {Catalog} An catalog instance
  */
 export const createCatalog = ( { workflows, activities } ) =>
-  workflows.reduce( ( catalog, workflow ) =>
+  workflows.toSorted( compareByName ).reduce( ( catalog, workflow ) =>
     catalog.addWorkflow( new CatalogWorkflow( {
       ...workflow,
       inputSchema: convertToJsonSchema( workflow.inputSchema ),
       outputSchema: convertToJsonSchema( workflow.outputSchema ),
       activities: Object.entries( activities )
-        .filter( ( [ k ] ) => k.startsWith( `${dirname( workflow.path )}#` ) )
+        .filter( ( [ k ] ) => k.startsWith( `${workflow.name}#` ) )
         .map( ( [ _, v ] ) => {
           const metadata = v[METADATA_ACCESS_SYMBOL];
           return new CatalogActivity( {
@@ -51,19 +52,15 @@ export const createCatalog = ( { workflows, activities } ) =>
             outputSchema: convertToJsonSchema( metadata.outputSchema )
           } );
         } )
+        .toSorted( compareByName )
     } ) )
   , new Catalog() );
 
 /**
  * Create a hash from the catalog object together with the version of the framework.
- * It ignores path fields.
  * @param {object} args
  * @param {object} args.catalog
  * @param {string} args.version - Framework version
  * @returns {string} The generated hash
  */
-export const hashCatalog = ( { catalog, version } ) => createHash( 'sha256' )
-  .update( JSON.stringify( { catalog, version }, function ( k, v ) {
-    return k === 'path' && [ CatalogWorkflow, CatalogActivity ].some( c => this instanceof c ) ? undefined : v;
-  } ) )
-  .digest( 'hex' );
+export const hashCatalog = ( { catalog, version } ) => createHash( 'sha256' ).update( JSON.stringify( { catalog, version } ) ).digest( 'hex' );

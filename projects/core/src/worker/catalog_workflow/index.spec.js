@@ -8,7 +8,7 @@ vi.mock( '#consts', () => ( {
 } ) );
 
 describe( 'createCatalog', () => {
-  it( 'builds catalog with activities grouped by workflow path and returns Catalog with CatalogWorkflow entries', async () => {
+  it( 'builds catalog with activities grouped by workflow name and returns Catalog with CatalogWorkflow entries', async () => {
     const { createCatalog } = await import( './index.js' );
 
     const workflows = [
@@ -64,11 +64,12 @@ describe( 'createCatalog', () => {
       outputSchema: z.object( { out: z.literal( 'x' ) } )
     };
 
+    // Keyed the way the loader keys them: `${workflowName}#${activityName}`
     const activities = {
-      '/flows/flow1#A1': activity1,
-      '/flows/flow1#A2': activity2,
-      '/flows/flow2#B1': activity3,
-      '/other#X': activity4
+      'flow1#A1': activity1,
+      'flow1#A2': activity2,
+      'flow2#B1': activity3,
+      '__internal#X': activity4
     };
 
     const catalog = createCatalog( { workflows, activities } );
@@ -219,6 +220,27 @@ describe( 'createCatalog', () => {
       flow2: 'flow2'
     } );
   } );
+
+  it( 'sorts workflows and their activities by name, whatever order they were loaded in', async () => {
+    const { createCatalog } = await import( './index.js' );
+    const createActivity = name => Object.assign( () => {}, { [METADATA_ACCESS_SYMBOL]: { name } } );
+
+    const catalog = createCatalog( {
+      workflows: [
+        { name: 'zendesk_sync', path: '/flows/zendesk_sync/workflow.js' },
+        { name: 'blog_writer', path: '/flows/blog_writer/workflow.js' }
+      ],
+      activities: {
+        'blog_writer#publish': createActivity( 'publish' ),
+        'blog_writer#draft': createActivity( 'draft' ),
+        'zendesk_sync#fetch': createActivity( 'fetch' )
+      }
+    } );
+
+    expect( catalog.workflows.map( w => w.name ) ).toEqual( [ 'blog_writer', 'zendesk_sync' ] );
+    expect( catalog.workflows[0].activities.map( a => a.name ) ).toEqual( [ 'draft', 'publish' ] );
+    expect( Object.keys( catalog.workflowNames ) ).toEqual( [ 'blog_writer', 'zendesk_sync' ] );
+  } );
 } );
 
 describe( 'hashCatalog', () => {
@@ -250,11 +272,11 @@ describe( 'hashCatalog', () => {
     expect( hashCatalog( { catalog: await buildCatalog(), version: '1.0.0' } ) ).toBe( hash );
   } );
 
-  it( 'ignores the workflow and activity paths, so the project location does not change the hash', async () => {
+  it( 'changes when a workflow moves, since the catalog publishes its path', async () => {
     const { hashCatalog } = await import( './index.js' );
 
     expect( hashCatalog( { catalog: await buildCatalog( { root: '/srv/project' } ), version: '1.0.0' } ) )
-      .toBe( hashCatalog( { catalog: await buildCatalog( { root: '/app' } ), version: '1.0.0' } ) );
+      .not.toBe( hashCatalog( { catalog: await buildCatalog( { root: '/app' } ), version: '1.0.0' } ) );
   } );
 
   it( 'changes when a step schema changes', async () => {

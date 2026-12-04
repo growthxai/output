@@ -83,6 +83,15 @@ export interface JSONSchema {
 
 export type JSONSchemaProperties = {[key: string]: JSONSchema};
 
+export interface Activity {
+  /** The name of the step or evaluator */
+  name: string;
+  /** The description of the step or evaluator */
+  description?: string;
+  inputSchema?: JSONSchema;
+  outputSchema?: JSONSchema;
+}
+
 export interface Workflow {
   /** The name of the workflow */
   name: string;
@@ -94,6 +103,8 @@ export interface Workflow {
   outputSchema?: JSONSchema;
   /** Alternative names that resolve to this workflow */
   aliases?: string[];
+  /** The steps and evaluators this workflow can call, sorted by name. Shared steps and evaluators are listed under every workflow. */
+  activities?: Activity[];
 }
 
 /**
@@ -644,14 +655,28 @@ includePayloads?: boolean;
 lastEventId?: number;
 };
 
+/**
+ * Maps each workflow name and alias to the workflow name it resolves to
+ */
+export type GetWorkflowCatalogId200WorkflowNames = {[key: string]: string};
+
 export type GetWorkflowCatalogId200 = {
-  /** Each workflow available in this catalog */
+  /** Each workflow available in this catalog, sorted by name */
   workflows?: Workflow[];
+  /** Maps each workflow name and alias to the workflow name it resolves to */
+  workflowNames?: GetWorkflowCatalogId200WorkflowNames;
 };
 
+/**
+ * Maps each workflow name and alias to the workflow name it resolves to
+ */
+export type GetWorkflowCatalog200WorkflowNames = {[key: string]: string};
+
 export type GetWorkflowCatalog200 = {
-  /** Each workflow available in this catalog */
+  /** Each workflow available in this catalog, sorted by name */
   workflows?: Workflow[];
+  /** Maps each workflow name and alias to the workflow name it resolves to */
+  workflowNames?: GetWorkflowCatalog200WorkflowNames;
 };
 
 export type GetWorkflowRunsParams = {
