@@ -1,16 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BusEventType } from '#consts';
 
-const logErrorMock = vi.hoisted( () => vi.fn() );
 const logWarnMock = vi.hoisted( () => vi.fn() );
-const createChildLoggerMock = vi.hoisted( () =>
-  vi.fn( () => ( { error: logErrorMock, warn: logWarnMock } ) )
-);
-const serializeErrorMock = vi.hoisted( () => vi.fn( error => ( {
-  name: error.name,
-  message: error.message,
-  stack: error.stack
-} ) ) );
+const createChildLoggerMock = vi.hoisted( () => vi.fn( () => ( { warn: logWarnMock } ) ) );
+const callHookCbMock = vi.hoisted( () => vi.fn( () => 'hook-call' ) );
 
 const mainOnHandlers = vi.hoisted( () => ( {} ) );
 const stepOnHandlers = vi.hoisted( () => ( {} ) );
@@ -34,12 +27,12 @@ const userEventBusMock = vi.hoisted( () => ( {
 } ) );
 
 vi.mock( '#logger', () => ( { createChildLogger: createChildLoggerMock } ) );
-vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMock } ) );
 vi.mock( '#bus', () => ( {
   mainEventBus: mainEventBusMock,
   stepEventBus: stepEventBusMock,
   userEventBus: userEventBusMock
 } ) );
+vi.mock( './hook_manager.js', () => ( { callHookCb: callHookCbMock } ) );
 
 import {
   emit,
@@ -56,7 +49,6 @@ import {
   onWorkflowError,
   onWorkflowStart
 } from './index.js';
-import { pendingHooks } from './pending_hooks.js';
 
 const workflowDetails = {
   workflowId: 'wf-1',
@@ -80,7 +72,6 @@ const eventDate = 1710000001234;
 describe( 'hooks/index', () => {
   beforeEach( () => {
     vi.clearAllMocks();
-    pendingHooks.clear();
     Object.keys( mainOnHandlers ).forEach( k => {
       delete mainOnHandlers[k];
     } );
@@ -102,90 +93,26 @@ describe( 'hooks/index', () => {
       expect( mainEventBusMock.on ).toHaveBeenCalledWith( BusEventType.WORKER_ERROR, expect.any( Function ) );
     } );
 
-    it( 'invokes handler with activity-shaped payload, forwarding bus fields', async () => {
-      const handler = vi.fn().mockResolvedValue( undefined );
+    const sourceCases = [
+      [ 'activity', BusEventType.ACTIVITY_ERROR, { activityInfo, workflowDetails, outputActivityKind: 'step' } ],
+      [ 'workflow', BusEventType.WORKFLOW_ERROR, { workflowDetails } ],
+      [ 'runtime', BusEventType.WORKER_ERROR, {} ]
+    ];
+
+    it.each( sourceCases )( 'calls the hook with source "%s" and the bus fields', async ( source, eventType, fields ) => {
+      const handler = vi.fn();
+      const error = new Error( 'failed' );
       onError( handler );
 
-      const err = new Error( 'act-fail' );
-      await mainOnHandlers[BusEventType.ACTIVITY_ERROR]( {
-        eventId: 'evt-act-1',
-        eventDate,
-        activityInfo,
-        workflowDetails,
-        outputActivityKind: 'step',
-        error: err,
-        extra: 'passthrough'
-      } );
+      const result = await mainOnHandlers[eventType]( { eventId: 'evt-err-1', eventDate, error, extra: 'passthrough', ...fields } );
 
-      expect( handler ).toHaveBeenCalledWith( {
-        eventId: 'evt-act-1',
-        eventDate,
-        source: 'activity',
-        activityInfo,
-        workflowDetails,
-        outputActivityKind: 'step',
-        error: err,
-        extra: 'passthrough'
-      } );
+      expect( callHookCbMock ).toHaveBeenCalledExactlyOnceWith(
+        handler,
+        { source, eventId: 'evt-err-1', eventDate, error, extra: 'passthrough', ...fields },
+        'onError'
+      );
+      expect( result ).toBe( 'hook-call' );
     } );
-
-    it( 'invokes handler with workflow-shaped payload, forwarding bus fields', async () => {
-      const handler = vi.fn().mockResolvedValue( undefined );
-      onError( handler );
-
-      const err = new Error( 'wf-fail' );
-      await mainOnHandlers[BusEventType.WORKFLOW_ERROR]( {
-        eventId: 'evt-wf-1',
-        eventDate,
-        workflowDetails,
-        error: err,
-        extra: 'passthrough'
-      } );
-
-      expect( handler ).toHaveBeenCalledWith( {
-        eventId: 'evt-wf-1',
-        eventDate,
-        source: 'workflow',
-        workflowDetails,
-        error: err,
-        extra: 'passthrough'
-      } );
-    } );
-
-    it( 'logs and does not rethrow when handler rejects', async () => {
-      const handler = vi.fn().mockRejectedValue( new Error( 'boom' ) );
-      onError( handler );
-
-      const error = new Error( 'rt' );
-      await mainOnHandlers[BusEventType.WORKER_ERROR]( { eventId: 'evt-rt-1', eventDate, error } );
-
-      expect( handler ).toHaveBeenCalledWith( { eventId: 'evt-rt-1', eventDate, source: 'runtime', error } );
-      expect( logErrorMock ).toHaveBeenCalledWith( 'onError hook error', {
-        error: {
-          name: 'Error',
-          message: 'boom',
-          stack: expect.any( String )
-        }
-      } );
-      expect( serializeErrorMock ).toHaveBeenCalledWith( expect.objectContaining( { message: 'boom' } ) );
-    } );
-  } );
-
-  it( 'tracks a hook callback until it settles', async () => {
-    const deferred = { resolve: null };
-    const handlerPromise = new Promise( resolve => {
-      deferred.resolve = resolve;
-    } );
-    const handler = vi.fn( () => handlerPromise );
-    onActivityEnd( handler );
-
-    const callbackPromise = mainOnHandlers[BusEventType.ACTIVITY_END]( { activityInfo } );
-
-    expect( pendingHooks.size ).toBe( 1 );
-
-    deferred.resolve();
-    await callbackPromise;
-    expect( pendingHooks.size ).toBe( 0 );
   } );
 
   describe( 'workflow lifecycle hooks', () => {
@@ -195,8 +122,8 @@ describe( 'hooks/index', () => {
       [ 'onWorkflowError', onWorkflowError, BusEventType.WORKFLOW_ERROR, { error: new Error( 'workflow failed' ) } ]
     ];
 
-    it.each( cases )( '%s forwards bus fields', async ( _name, registerHook, eventType, extraFields ) => {
-      const handler = vi.fn().mockResolvedValue( undefined );
+    it.each( cases )( '%s calls the hook with the bus fields', ( name, registerHook, eventType, extraFields ) => {
+      const handler = vi.fn();
       const payload = {
         eventId: 'evt-workflow-1',
         eventDate,
@@ -206,10 +133,11 @@ describe( 'hooks/index', () => {
       };
       registerHook( handler );
 
-      expect( mainEventBusMock.on ).toHaveBeenCalledWith( eventType, expect.any( Function ) );
-      await mainOnHandlers[eventType]( payload );
+      expect( mainEventBusMock.on ).toHaveBeenCalledExactlyOnceWith( eventType, expect.any( Function ) );
+      const result = mainOnHandlers[eventType]( payload );
 
-      expect( handler ).toHaveBeenCalledWith( payload );
+      expect( callHookCbMock ).toHaveBeenCalledExactlyOnceWith( handler, payload, name );
+      expect( result ).toBe( 'hook-call' );
     } );
   } );
 
@@ -220,8 +148,8 @@ describe( 'hooks/index', () => {
       [ 'onActivityError', onActivityError, BusEventType.ACTIVITY_ERROR, { error: new Error( 'activity failed' ) } ]
     ];
 
-    it.each( cases )( '%s forwards internal activity bus fields', async ( _name, registerHook, eventType, extraFields = {} ) => {
-      const handler = vi.fn().mockResolvedValue( undefined );
+    it.each( cases )( '%s calls the hook with the bus fields', ( name, registerHook, eventType, extraFields = {} ) => {
+      const handler = vi.fn();
       const payload = {
         eventId: 'evt-activity-1',
         eventDate,
@@ -233,10 +161,11 @@ describe( 'hooks/index', () => {
       };
       registerHook( handler );
 
-      expect( mainEventBusMock.on ).toHaveBeenCalledWith( eventType, expect.any( Function ) );
-      await mainOnHandlers[eventType]( payload );
+      expect( mainEventBusMock.on ).toHaveBeenCalledExactlyOnceWith( eventType, expect.any( Function ) );
+      const result = mainOnHandlers[eventType]( payload );
 
-      expect( handler ).toHaveBeenCalledWith( payload );
+      expect( callHookCbMock ).toHaveBeenCalledExactlyOnceWith( handler, payload, name );
+      expect( result ).toBe( 'hook-call' );
     } );
   } );
 
@@ -248,36 +177,32 @@ describe( 'hooks/index', () => {
       [ 'onLLMMetering', onLLMMetering, BusEventType.LLM_METERING ]
     ];
 
-    it.each( cases )( '%s listens on the step bus and forwards the envelope', async ( _name, registerHook, eventType ) => {
-      const handler = vi.fn().mockResolvedValue( undefined );
+    it.each( cases )( '%s listens on the step bus and calls the hook with the envelope', ( name, registerHook, eventType ) => {
+      const handler = vi.fn();
       const envelope = { eventId: 'evt-step-1', eventDate, activityInfo, workflowDetails, payload: { foo: 'bar' } };
       registerHook( handler );
 
-      expect( stepEventBusMock.on ).toHaveBeenCalledWith( eventType, expect.any( Function ) );
-      await stepOnHandlers[eventType]( envelope );
+      expect( stepEventBusMock.on ).toHaveBeenCalledExactlyOnceWith( eventType, expect.any( Function ) );
+      expect( mainEventBusMock.on ).not.toHaveBeenCalled();
+      const result = stepOnHandlers[eventType]( envelope );
 
-      expect( handler ).toHaveBeenCalledWith( envelope );
-    } );
-
-    it.each( cases )( '%s logs handler failures under its own name', async ( name, registerHook, eventType ) => {
-      registerHook( vi.fn().mockRejectedValue( new Error( 'boom' ) ) );
-
-      await stepOnHandlers[eventType]( { payload: {} } );
-
-      expect( logErrorMock ).toHaveBeenCalledWith( `${name} hook error`, expect.any( Object ) );
+      expect( callHookCbMock ).toHaveBeenCalledExactlyOnceWith( handler, envelope, name );
+      expect( result ).toBe( 'hook-call' );
     } );
   } );
 
   describe( 'on', () => {
-    it( 'subscribes custom events to the user event bus only', async () => {
-      const handler = vi.fn().mockResolvedValue( undefined );
+    it( 'subscribes custom events to the user event bus only, named after the event', () => {
+      const handler = vi.fn();
+      const envelope = { payload: { source: 'user' } };
       on( 'myEvent', handler );
 
       expect( userEventBusMock.on ).toHaveBeenCalledExactlyOnceWith( 'usr:myEvent', expect.any( Function ) );
       expect( stepEventBusMock.on ).not.toHaveBeenCalled();
-      await userOnHandlers['usr:myEvent']( { payload: { source: 'user' } } );
+      const result = userOnHandlers['usr:myEvent']( envelope );
 
-      expect( handler ).toHaveBeenCalledWith( { payload: { source: 'user' } } );
+      expect( callHookCbMock ).toHaveBeenCalledExactlyOnceWith( handler, envelope, 'myEvent' );
+      expect( result ).toBe( 'hook-call' );
       expect( logWarnMock ).not.toHaveBeenCalled();
     } );
 
@@ -288,8 +213,9 @@ describe( 'hooks/index', () => {
       [ 'cost:llm:request', BusEventType.LLM_COST_LEGACY, 'onLLMMetering', ' Payload changed.' ]
     ];
 
-    it.each( deprecatedCases )( 'routes deprecated "%s" to the step bus and warns', async ( eventName, eventType, replacement, suffix ) => {
-      const handler = vi.fn().mockResolvedValue( undefined );
+    it.each( deprecatedCases )( 'routes deprecated "%s" to the step bus and warns', ( eventName, eventType, replacement, suffix ) => {
+      const handler = vi.fn();
+      const envelope = { payload: { foo: 'bar' } };
       on( eventName, handler );
 
       expect( stepEventBusMock.on ).toHaveBeenCalledExactlyOnceWith( eventType, expect.any( Function ) );
@@ -298,9 +224,10 @@ describe( 'hooks/index', () => {
         `[DEPRECATED] Hook .on( '${eventName}' ) is deprecated. Use .${replacement}() instead.${suffix}`
       );
 
-      await stepOnHandlers[eventType]( { payload: { foo: 'bar' } } );
+      const result = stepOnHandlers[eventType]( envelope );
 
-      expect( handler ).toHaveBeenCalledWith( { payload: { foo: 'bar' } } );
+      expect( callHookCbMock ).toHaveBeenCalledExactlyOnceWith( handler, envelope, eventName );
+      expect( result ).toBe( 'hook-call' );
     } );
   } );
 

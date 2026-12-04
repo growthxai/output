@@ -12,7 +12,7 @@ const { mockLog, serializeErrorMock, flushPendingHooksMock, flushTemporalLogsMoc
 
 vi.mock( '#logger', () => ( { createChildLogger: () => mockLog } ) );
 vi.mock( '#helpers/error_serializer', () => ( { serializeError: serializeErrorMock } ) );
-vi.mock( '#hooks/pending_hooks', () => ( { flushPendingHooks: flushPendingHooksMock } ) );
+vi.mock( '#hooks/hook_manager', () => ( { flushPendingHooks: flushPendingHooksMock } ) );
 vi.mock( './config_provider.js', () => ( {
   safeLoadVars: ( ...names ) => Object.fromEntries( names.map( name => [ name, configValues[name] ] ) )
 } ) );

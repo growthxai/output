@@ -109,6 +109,7 @@
               "operations/testing",
               "operations/worker-tuning",
               "operations/worker-shutdown",
+              "operations/telemetry",
               "operations/tracing",
               "operations/opentelemetry"
             ]

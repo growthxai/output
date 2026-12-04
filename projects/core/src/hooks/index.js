@@ -1,26 +1,9 @@
 import { mainEventBus, stepEventBus, userEventBus } from '#bus';
 import { BusEventType } from '#consts';
-import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
-import { pendingHooks } from './pending_hooks.js';
+import { callHookCb } from './hook_manager.js';
 
 const log = createChildLogger( 'Hooks' );
-
-/**
- * Invokes a function within a try catch and log the error.
- *
- * @param {Function} fn
- * @param {any} args - Args to invoke the function with
- * @param {string} hookName - hookName to identify this hook function in the logs
- */
-const callHookCb = ( fn, args, hookName ) => {
-  const promise = Promise.resolve()
-    .then( () => fn( args ) )
-    .catch( e => log.error( `${hookName} hook error`, { error: serializeError( e ) } ) )
-    .finally( () => pendingHooks.delete( promise ) );
-  pendingHooks.add( promise );
-  return promise;
-};
 
 const bindEvent = ( bus, name, hookName ) => cb => bus.on( name, p => callHookCb( cb, p, hookName ) );
 
