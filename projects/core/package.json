@@ -43,7 +43,7 @@
     "!**/*.spec.*",
     "!src/credentials",
     "!src/evals",
-    "!src/llm/fixtures"
+    "!**/fixtures"
   ],
   "bin": {
     "output-worker": "./bin/worker.sh",

@@ -78,7 +78,7 @@ const execute = async () => {
   const workflowBundle = await run( () => bundleWorkflows( { entrypoint, activityOptions, workflowOptions } ) );
 
   log.info( 'Creating workflows catalog...' );
-  const catalog = run( () => createCatalog( { workflows, activities } ) );
+  const catalog = run( () => createCatalog( workflows ) );
 
   log.info( 'Computing catalog hash...' );
   const catalogHash = run( () => hashCatalog( { catalog, version: packageJson.version } ) );

@@ -1,5 +1,5 @@
 /**
- * Represents the collection of metadata from workflows and activities that a worker has.
+ * Represents the collection of metadata from the workflows that a worker has.
  */
 export class Catalog {
   /**
@@ -35,7 +35,7 @@ export class Catalog {
 }
 
 /**
- * Base type for catalog entries (workflows, activities).
+ * Base type for catalog entries.
  *
  * Encapsulates common descriptive fields and JSON schemas.
  */
@@ -84,14 +84,6 @@ class CatalogEntry {
 }
 
 /**
- * Describes a single activity within a workflow.
- *
- * @class
- * @extends CatalogEntry
- */
-export class CatalogActivity extends CatalogEntry {}
-
-/**
  * @param { CatalogWorkflowOptions}
  */
 
@@ -102,11 +94,6 @@ export class CatalogActivity extends CatalogEntry {}
  * @extends CatalogEntry
  */
 export class CatalogWorkflow extends CatalogEntry {
-  /**
-   * Each activity of this workflow.
-   * @type {Array<CatalogActivity>}
-   */
-  activities;
   /**
    * Alternative names that resolve to this workflow.
    * @type {Array<string>}
@@ -120,12 +107,10 @@ export class CatalogWorkflow extends CatalogEntry {
    * @param {object} [params.inputSchema] - JSON schema describing the expected input.
    * @param {object} [params.outputSchema] - JSON schema describing the produced output.
    * @param {string} params.path - Absolute path of the entity in the file system.
-   * @param {Array<CatalogActivity>} params.activities - Each activity of this workflow
    * @param {Array<string>} [params.aliases] - Alternative names for this workflow
    */
-  constructor( { activities, aliases = [], ...args } ) {
+  constructor( { aliases = [], ...args } ) {
     super( args );
-    this.activities = activities;
     this.aliases = aliases;
   };
 };

@@ -83,15 +83,6 @@ export interface JSONSchema {
 
 export type JSONSchemaProperties = {[key: string]: JSONSchema};
 
-export interface Activity {
-  /** The name of the step or evaluator */
-  name: string;
-  /** The description of the step or evaluator */
-  description?: string;
-  inputSchema?: JSONSchema;
-  outputSchema?: JSONSchema;
-}
-
 export interface Workflow {
   /** The name of the workflow */
   name: string;
@@ -103,8 +94,6 @@ export interface Workflow {
   outputSchema?: JSONSchema;
   /** Alternative names that resolve to this workflow */
   aliases?: string[];
-  /** The steps and evaluators this workflow can call, sorted by name. Shared steps and evaluators are listed under every workflow. */
-  activities?: Activity[];
 }
 
 /**

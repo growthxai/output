@@ -269,26 +269,6 @@ app.use( ( req, res, next ) => {
  *           description: Alternative names that resolve to this workflow
  *           items:
  *             type: string
- *         activities:
- *           type: array
- *           description: The steps and evaluators this workflow can call, sorted by name. Shared steps and evaluators are listed under every workflow.
- *           items:
- *             $ref: '#/components/schemas/Activity'
- *     Activity:
- *       type: object
- *       required:
- *         - name
- *       properties:
- *         name:
- *           type: string
- *           description: The name of the step or evaluator
- *         description:
- *           type: string
- *           description: The description of the step or evaluator
- *         inputSchema:
- *           $ref: '#/components/schemas/JSONSchema'
- *         outputSchema:
- *           $ref: '#/components/schemas/JSONSchema'
  *     TraceInfoV1:
  *       type: object
  *       nullable: true

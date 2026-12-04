@@ -44,7 +44,7 @@ vi.mock( '@temporalio/client', async importOriginal => {
 
 const RETRY_DELAY = 10_000;
 const catalogHash = 'catalog-hash';
-const catalog = { workflows: [], workflowNames: { workflow: 'workflow' }, activities: {} };
+const catalog = { workflows: [], workflowNames: { workflow: 'workflow' } };
 
 const startArguments = {
   taskQueue: catalogId,

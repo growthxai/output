@@ -301,7 +301,7 @@ describe( 'worker/index', () => {
       expect( bundleWorkflowsMock ).toHaveBeenCalledWith( generatedModules );
       expect( initCredentials ).toHaveBeenCalledOnce();
       expect( initTracing ).toHaveBeenCalledOnce();
-      expect( createCatalogMock ).toHaveBeenCalledWith( { workflows: [], activities: {} } );
+      expect( createCatalogMock ).toHaveBeenCalledWith( [] );
       expect( hashCatalogMock ).toHaveBeenCalledWith( { catalog: { workflowNames: [ 'demo' ] }, version: '9.8.7' } );
       expect( mockLog.info ).toHaveBeenCalledWith( 'Output v9.8.7 - Starting worker...' );
       expect( createConnectionMock ).toHaveBeenCalledOnce();

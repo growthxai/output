@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
-import { METADATA_ACCESS_SYMBOL } from '#consts';
-import { Catalog, CatalogActivity, CatalogWorkflow } from './catalog.js';
+import { Catalog, CatalogWorkflow } from './catalog.js';
 import { createChildLogger } from '#logger';
 
 const log = createChildLogger( 'Catalog' );
@@ -28,31 +27,17 @@ const convertToJsonSchema = schema => {
 const compareByName = ( a, b ) => a.name.localeCompare( b.name, 'en' );
 
 /**
- * Converts the list of workflows and the activities into the catalog information.
- *
- * This has information of all workflows and their activities from this worker.
+ * Converts the list of workflows into the catalog information, sorted by name.
  *
  * @param {object[]} workflows - The workflows objects, as they are returned from the loader module
- * @param {object} activities - The activities functions map with metadata, as they are returned from the loader module
  * @returns {Catalog} An catalog instance
  */
-export const createCatalog = ( { workflows, activities } ) =>
+export const createCatalog = workflows =>
   workflows.toSorted( compareByName ).reduce( ( catalog, workflow ) =>
     catalog.addWorkflow( new CatalogWorkflow( {
       ...workflow,
       inputSchema: convertToJsonSchema( workflow.inputSchema ),
-      outputSchema: convertToJsonSchema( workflow.outputSchema ),
-      activities: Object.entries( activities )
-        .filter( ( [ k ] ) => k.startsWith( `${workflow.name}#` ) )
-        .map( ( [ _, v ] ) => {
-          const metadata = v[METADATA_ACCESS_SYMBOL];
-          return new CatalogActivity( {
-            ...metadata,
-            inputSchema: convertToJsonSchema( metadata.inputSchema ),
-            outputSchema: convertToJsonSchema( metadata.outputSchema )
-          } );
-        } )
-        .toSorted( compareByName )
+      outputSchema: convertToJsonSchema( workflow.outputSchema )
     } ) )
   , new Catalog() );
 
