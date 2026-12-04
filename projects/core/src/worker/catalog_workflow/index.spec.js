@@ -220,3 +220,73 @@ describe( 'createCatalog', () => {
     } );
   } );
 } );
+
+describe( 'hashCatalog', () => {
+  const buildCatalog = async ( { root = '/app', stepInputSchema = { type: 'object', properties: { url: { type: 'string' } } } } = {} ) => {
+    const { Catalog, CatalogActivity, CatalogWorkflow } = await import( './catalog.js' );
+    return new Catalog().addWorkflow( new CatalogWorkflow( {
+      name: 'research',
+      description: 'Researches a company',
+      path: `${root}/workflows/research/workflow.js`,
+      inputSchema: { type: 'object', properties: { company: { type: 'string' } } },
+      outputSchema: { type: 'object', properties: { summary: { type: 'string' } } },
+      activities: [
+        new CatalogActivity( {
+          name: 'fetchHomepage',
+          path: `${root}/workflows/research#fetchHomepage`,
+          inputSchema: stepInputSchema,
+          outputSchema: { type: 'string' }
+        } )
+      ]
+    } ) );
+  };
+
+  it( 'returns the same sha256 hex digest for the same catalog and version', async () => {
+    const { hashCatalog } = await import( './index.js' );
+
+    const hash = hashCatalog( { catalog: await buildCatalog(), version: '1.0.0' } );
+
+    expect( hash ).toMatch( /^[0-9a-f]{64}$/ );
+    expect( hashCatalog( { catalog: await buildCatalog(), version: '1.0.0' } ) ).toBe( hash );
+  } );
+
+  it( 'ignores the workflow and activity paths, so the project location does not change the hash', async () => {
+    const { hashCatalog } = await import( './index.js' );
+
+    expect( hashCatalog( { catalog: await buildCatalog( { root: '/srv/project' } ), version: '1.0.0' } ) )
+      .toBe( hashCatalog( { catalog: await buildCatalog( { root: '/app' } ), version: '1.0.0' } ) );
+  } );
+
+  it( 'changes when a step schema changes', async () => {
+    const { hashCatalog } = await import( './index.js' );
+
+    expect( hashCatalog( { catalog: await buildCatalog( { stepInputSchema: { type: 'string' } } ), version: '1.0.0' } ) )
+      .not.toBe( hashCatalog( { catalog: await buildCatalog(), version: '1.0.0' } ) );
+  } );
+
+  it( 'keeps schema fields named path in the hash', async () => {
+    const { hashCatalog } = await import( './index.js' );
+    const withPathField = properties => buildCatalog( { stepInputSchema: { type: 'object', properties } } );
+
+    expect( hashCatalog( { catalog: await withPathField( { path: { type: 'string' } } ), version: '1.0.0' } ) )
+      .not.toBe( hashCatalog( { catalog: await withPathField( { path: { type: 'number' } } ), version: '1.0.0' } ) );
+  } );
+
+  it( 'changes when the framework version changes', async () => {
+    const { hashCatalog } = await import( './index.js' );
+    const catalog = await buildCatalog();
+
+    expect( hashCatalog( { catalog, version: '1.1.0' } ) ).not.toBe( hashCatalog( { catalog, version: '1.0.0' } ) );
+  } );
+
+  it( 'does not modify the catalog', async () => {
+    const { hashCatalog } = await import( './index.js' );
+    const catalog = await buildCatalog();
+    const snapshot = structuredClone( catalog );
+
+    hashCatalog( { catalog, version: '1.0.0' } );
+
+    expect( catalog ).toEqual( snapshot );
+    expect( catalog.workflows[0].path ).toBe( '/app/workflows/research/workflow.js' );
+  } );
+} );

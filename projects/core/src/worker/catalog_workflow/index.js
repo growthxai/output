@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
 import { METADATA_ACCESS_SYMBOL } from '#consts';
 import { Catalog, CatalogActivity, CatalogWorkflow } from './catalog.js';
 import { createChildLogger } from '#logger';
@@ -52,3 +53,17 @@ export const createCatalog = ( { workflows, activities } ) =>
         } )
     } ) )
   , new Catalog() );
+
+/**
+ * Create a hash from the catalog object together with the version of the framework.
+ * It ignores path fields.
+ * @param {object} args
+ * @param {object} args.catalog
+ * @param {string} args.version - Framework version
+ * @returns {string} The generated hash
+ */
+export const hashCatalog = ( { catalog, version } ) => createHash( 'sha256' )
+  .update( JSON.stringify( { catalog, version }, function ( k, v ) {
+    return k === 'path' && [ CatalogWorkflow, CatalogActivity ].some( c => this instanceof c ) ? undefined : v;
+  } ) )
+  .digest( 'hex' );
