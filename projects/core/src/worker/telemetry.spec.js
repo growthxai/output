@@ -15,6 +15,14 @@ vi.mock( './config_provider.js', () => ( {
 
 vi.mock( '#logger', () => ( { createChildLogger: createChildLoggerMock } ) );
 
+const hooksSummary = {
+  count: 3,
+  averageAgeMs: 150,
+  oldestAgeMs: 290,
+  perName: { onLLMRequest: { count: 3, averageAgeMs: 150, oldestAgeMs: 290 } }
+};
+vi.mock( '#hooks/hook_manager', () => ( { getPendingHooksSummary: () => hooksSummary } ) );
+
 const loadSetupTelemetry = async () => {
   vi.resetModules();
   return import( './telemetry.js' );
@@ -56,7 +64,7 @@ describe( 'worker/telemetry', () => {
     expect( logMock.info ).not.toHaveBeenCalled();
   } );
 
-  it( 'logs worker status and memory on the configured interval', async () => {
+  it( 'logs worker status, memory, and pending hooks on the configured interval', async () => {
     const setIntervalMock = mockSetInterval( unrefMock );
     configMock.workerTelemetryIntervalMs = 5_000;
     const worker = { getStatus: vi.fn().mockReturnValue( { runState: 'RUNNING' } ) };
@@ -79,7 +87,8 @@ describe( 'worker/telemetry', () => {
         memoryUsage: { rss: 1_200, heapUsed: 300 },
         nonMainHeap: 900,
         heapSizeLimit: 4_000
-      }
+      },
+      pendingHooks: hooksSummary
     } );
   } );
 

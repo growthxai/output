@@ -510,7 +510,7 @@ The worker sends [Activity Heartbeats](https://docs.temporal.io/develop/typescri
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `OUTPUT_WORKER_TELEMETRY_INTERVAL_MS` | `0` | Interval between worker telemetry log messages. `0` means off. |
+| `OUTPUT_WORKER_TELEMETRY_INTERVAL_MS` | `0` | Interval between worker telemetry log messages. `0` means off. See [Worker Telemetry](/operations/telemetry) for the fields. |
 | `TEMPORAL_SHUTDOWN_GRACE_TIME` | `15s` | Time to let in-flight work drain before activities are asked to cancel. Accepts milliseconds or duration strings like `15s`. |
 | `TEMPORAL_SHUTDOWN_FORCE_TIME` | `20s` | Time before the worker gives up draining and terminates. Accepts milliseconds or duration strings like `15s`. |
 | `OUTPUT_HOOK_FLUSH_TIMEOUT_MS` | `5000` (5s) | Time to await pending hook callbacks after the drain, before exiting without them. Spent after `TEMPORAL_SHUTDOWN_FORCE_TIME`, so both count against your platform's shutdown window. |

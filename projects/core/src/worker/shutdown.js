@@ -1,6 +1,6 @@
 import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
-import { flushPendingHooks } from '#hooks/pending_hooks';
+import { flushPendingHooks } from '#hooks/hook_manager';
 import { safeLoadVars } from './config_provider.js';
 import { flushTemporalLogs } from './temporal_logger.js';
 import { getInstrumentation } from './otel/index.js';

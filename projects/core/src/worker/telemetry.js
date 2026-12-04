@@ -3,6 +3,7 @@ import { getHeapStatistics } from 'node:v8';
 import { serializeError } from '#helpers/error_serializer';
 import { createChildLogger } from '#logger';
 import { loadVars } from './config_provider.js';
+import { getPendingHooksSummary } from '#hooks/hook_manager';
 
 const log = createChildLogger( 'Telemetry' );
 
@@ -97,11 +98,12 @@ export const logIsolateSizing = ( { worker } ) => {
 };
 
 /**
- * Start an interval that logs worker status and memory every
+ * Start an interval that logs worker status, memory, and pending hooks every
  * OUTPUT_WORKER_TELEMETRY_INTERVAL_MS. Disabled when it is 0.
  *
- * Each record holds the Temporal worker's `status` and a `memory`
- * block. The memory fields mix process-wide and main-isolate scopes:
+ * Each record holds the Temporal worker's `status`, a `memory`
+ * block, and a `pendingHooks` block. The memory fields mix
+ * process-wide and main-isolate scopes:
  *
  * - `availableMemory`: memory the process can still allocate, within
  *   the container limit.
@@ -117,6 +119,12 @@ export const logIsolateSizing = ( { worker } ) => {
  *   here, so it grows with the cache while `heapUsed` stays flat.
  * - `heapSizeLimit`: the main isolate's V8 heap ceiling. Constant, but
  *   included in each sample so records are self-contained.
+ *
+ * The `pendingHooks` block covers the hook callbacks still running:
+ *
+ * - `count`, `averageAgeMs` and `oldestAgeMs`: how many callbacks are pending
+ *   and how long they have been running. Ages are `null` when none is pending.
+ * - `perName`: the same values for each hook name, such as `onLLMRequest`.
  *
  * @param {object} params Parameters.
  * @param {import('@temporalio/worker').Worker} params.worker The created Temporal worker.
@@ -138,7 +146,8 @@ export const setupTelemetry = ( { worker } ) => {
           memoryUsage,
           nonMainHeap: memoryUsage.rss - memoryUsage.heapUsed,
           heapSizeLimit: getHeapStatistics().heap_size_limit
-        }
+        },
+        pendingHooks: getPendingHooksSummary()
       } );
     } catch ( error ) {
       log.warn( 'Failure', { error: serializeError( error, { dropKeys: [ 'stack' ] } ) } );
