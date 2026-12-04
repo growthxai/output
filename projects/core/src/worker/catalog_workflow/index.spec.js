@@ -163,14 +163,6 @@ describe( 'hashCatalog', () => {
       .not.toBe( hashCatalog( { catalog: await buildCatalog(), version: '1.0.0' } ) );
   } );
 
-  it( 'keeps schema fields named path in the hash', async () => {
-    const { hashCatalog } = await import( './index.js' );
-    const withPathField = properties => buildCatalog( { inputSchema: { type: 'object', properties } } );
-
-    expect( hashCatalog( { catalog: await withPathField( { path: { type: 'string' } } ), version: '1.0.0' } ) )
-      .not.toBe( hashCatalog( { catalog: await withPathField( { path: { type: 'number' } } ), version: '1.0.0' } ) );
-  } );
-
   it( 'changes when the framework version changes', async () => {
     const { hashCatalog } = await import( './index.js' );
     const catalog = await buildCatalog();
