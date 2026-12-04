@@ -1,5 +1,21 @@
 # output-api
 
+## 0.19.0
+
+### Minor Changes
+
+- f08e505: Deprecated the `GET /workflow/:id/trace-log` and `GET /workflow/:id/runs/:rid/trace-log` endpoints. Responses now include `Deprecation`, `Sunset` (2027-01-01), and a `Link` to the OpenTelemetry docs. Migrate before that date; the endpoints will be removed afterward.
+
+  Deprecated the `GET /workflow/:id/history`, `GET /workflow/:id/runs/:rid/history`, `GET /workflow/:id/history/stream`, and `GET /workflow/:id/runs/:rid/history/stream` endpoints. Responses now include `Deprecation`, `Sunset` (2027-02-01), and a `Link` to the Temporal TypeScript SDK history docs. Migrate before that date; the endpoints will be removed afterward.
+
+### Patch Changes
+
+- caf080d: Removed the `activities` key from each workflow in the workflow catalog. It was always an empty array, and `GET /workflow/catalog` and `GET /workflow/catalog/{id}` no longer return it.
+
+  Changed the workflow catalog to list workflows sorted by name.
+
+  Updated the API reference for the catalog endpoints to document the catalog's `workflowNames`, which maps each workflow name and alias to the workflow it resolves to.
+
 ## 0.18.1
 
 ## 0.18.0

@@ -1,5 +1,27 @@
 # @outputai/cli
 
+## 0.19.0
+
+### Minor Changes
+
+- 2d52e75: Removed the Recent Runs steps list overlay from `output dev`. Press Enter on a run to open the step graph instead; the previous `g` shortcut is gone.
+- 2876121: Removed the `output workflow cost` command and its `config/costs.yml` pricing overrides. New projects no longer include `config/costs.yml`. The CLI no longer reads trace files or calls the trace log endpoints.
+- c8d20a4: Added `output init <folder> --scaffold-only` for agents and CI, which writes the project files, the credentials template and `.env` without installing dependencies, initializing git, setting up Claude or prompting.
+
+### Patch Changes
+
+- d769e42: Updated the minimum Node.js version of generated projects to 24.15.0, matching the Output CLI and core packages.
+- 231ff63: Fixed empty `TEMPORAL_*` environment variables being treated as set. Local Temporal commands now keep the profile settings, and a blank API key no longer enables TLS.
+- Updated dependencies [caf080d]
+- Updated dependencies [caf080d]
+- Updated dependencies [22b9024]
+- Updated dependencies [a346a63]
+- Updated dependencies [6a563b7]
+- Updated dependencies [e097b97]
+- Updated dependencies [fcc012f]
+- Updated dependencies [cab28c0]
+  - @outputai/core@0.19.0
+
 ## 0.18.1
 
 ### Patch Changes

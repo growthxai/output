@@ -1,5 +1,73 @@
 # @outputai/core
 
+## 0.19.0
+
+### Minor Changes
+
+- 6a563b7: Added typed hooks for the SDK events in `@outputai/core/hooks`: `onHttpRequest`, `onHttpCost` and `onLLMMetering`. They receive the same envelope and payload as the matching `on()` events, typed, so handlers need no type imports. See [Hooks](https://docs.output.ai/packages/core#hooks).
+
+  Added the `onLLMRequest` hook, which fires once per LLM call made with `@outputai/core/llm`, on success or error. Its payload carries what the trace records for the call, without reading trace files. The prompt and response can contain PII; redact before logging or sending to a third party. See [LLM request events](https://docs.output.ai/packages/core/llm#llm-request-events).
+
+  - `operation`: the function that made the call, such as `generateText`, `streamText` or `Agent.generate`.
+  - `prompt`: a copy of the prompt.
+  - `response` on success: the steps of the response, plus the parsed `output` for structured output; image data is reduced to size and media type.
+  - `error` on failure: the serialized error.
+  - `attributes`: the billed usage and cost.
+  - `callId` and `durationMs`.
+
+  Added `callId` to the `onLLMMetering` payload, matching the `callId` of the `onLLMRequest` event of the same call.
+
+  Added `error` to the HTTP request event payload when the request fails, with the serialized network error.
+
+  Deprecated listening to SDK events by name with `on()`. Registering a handler for one of these names logs a warning:
+
+  - `on('http:request')`: use `onHttpRequest()`. Same payload.
+  - `on('cost:http:request')`: use `onHttpCost()`. Same payload.
+  - `on('llm:generation:metering')`: use `onLLMMetering()`. Same payload.
+  - `on('cost:llm:request')`: use `onLLMMetering()`. The payload changes from `LLMUsageEvent` to `LLMGenerationMeteringEvent`: read `payload.cost?.total` instead of `payload.total`. See [Legacy LLM request cost](https://docs.output.ai/costs/cost-events#legacy-llm-request-cost).
+
+  Updated `emit()` so the second argument may be a factory `() => payload`. The factory runs only when at least one `on()` handler is listening; handlers still receive the resolved value under `payload`. See [Hooks](https://docs.output.ai/packages/core#hooks).
+
+  Fixed custom `emit()` of the reserved SDK event names (`http:request`, `cost:http:request`, `llm:generation:metering`, `cost:llm:request`) never reaching `on()` handlers for those names: those listeners bind the SDK bus, while `emit()` always publishes on the custom bus. Do not emit these names for custom events; pick a different name. See [Hooks](https://docs.output.ai/packages/core#hooks).
+
+- fcc012f: Changed the worker to load, decrypt and cache the global credentials file at startup, through the same path as later reads, so when that file exists, a missing, wrong or malformed decryption key fails startup instead of the first credential read.
+  - Deploys that ship the encrypted credentials file without a valid key now crash-loop after upgrading. See the [v0.18.0 to v0.19.0 migration guide](https://docs.output.ai/migrations/v0.18.0-to-v0.19.0).
+- cab28c0: Added opt-in OpenTelemetry export to the worker. Set `OUTPUT_OTEL_ENABLED=true` and the worker exports Temporal's workflow and step spans over OTLP/HTTP to the backend in `OTEL_EXPORTER_OTLP_ENDPOINT`, such as Jaeger, Honeycomb or Grafana Tempo. See the [OpenTelemetry guide](https://docs.output.ai/operations/opentelemetry).
+  - Reads the standard `OTEL_*` variables for the endpoint, headers, service name and resource attributes.
+  - Nests the spans you create with `@opentelemetry/api` in steps and in step hooks under the step's span.
+  - Exports the queued spans on shutdown, in parallel with the hook callbacks, for up to `OUTPUT_OTEL_FLUSH_TIMEOUT_MS` (5 seconds by default).
+
+### Patch Changes
+
+- caf080d: Removed the `activities` key from each workflow in the workflow catalog. It was always an empty array, and `GET /workflow/catalog` and `GET /workflow/catalog/{id}` no longer return it.
+
+  Changed the workflow catalog to list workflows sorted by name.
+
+  Updated the API reference for the catalog endpoints to document the catalog's `workflowNames`, which maps each workflow name and alias to the workflow it resolves to.
+
+- caf080d: Changed when the worker restarts the catalog workflow: it now compares a hash of the published catalog and the Output version instead of a hash of the project's source files. Edits that don't change any workflow definition, such as a prompt or a step's implementation, no longer restart the catalog workflow, and upgrading Output does.
+
+  Removed the `folder-hash` dependency.
+
+- 22b9024: Added pending hook callbacks to the periodic worker telemetry log, which `OUTPUT_WORKER_TELEMETRY_INTERVAL_MS` turns on. The new `pendingHooks` field shows how many callbacks are still running and how long they have been running, so a slow hook destination shows up in the logs before it grows the worker's memory.
+  - Reports `count`, `averageAgeMs` and `oldestAgeMs` across all hooks. The ages are `null` when no callback is pending.
+  - Breaks the same values down by hook name under `perName`.
+- a346a63: Fixed projects that share one `@outputai/core` install bundling each other's workflows and options, for example in a monorepo or in parallel `output-worker --check` runs.
+
+  Fixed the worker failing to bundle when `@outputai/core` is installed on a read-only file system. The worker no longer writes generated files inside the package.
+
+- e097b97: Fixed a worker that fails to start replacing the published catalog:
+
+  - A bad workflow import now fails before connecting to Temporal.
+  - Other worker startup errors, for example an invalid `TEMPORAL_MAX_*` value, now fail before publishing the catalog.
+
+  Updated `output-worker --check` to cover more of the worker startup:
+
+  - Prints the worker startup logs and the webpack error naming the offending module.
+  - Loads the project's hook files, without triggering `onError`, so a broken hook file fails the check.
+
+  Fixed Temporal's last log messages being dropped when the worker exits quickly.
+
 ## 0.18.1
 
 ## 0.18.0
