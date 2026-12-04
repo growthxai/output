@@ -644,14 +644,28 @@ includePayloads?: boolean;
 lastEventId?: number;
 };
 
+/**
+ * Maps each workflow name and alias to the workflow name it resolves to
+ */
+export type GetWorkflowCatalogId200WorkflowNames = {[key: string]: string};
+
 export type GetWorkflowCatalogId200 = {
-  /** Each workflow available in this catalog */
+  /** Each workflow available in this catalog, sorted by name */
   workflows?: Workflow[];
+  /** Maps each workflow name and alias to the workflow name it resolves to */
+  workflowNames?: GetWorkflowCatalogId200WorkflowNames;
 };
 
+/**
+ * Maps each workflow name and alias to the workflow name it resolves to
+ */
+export type GetWorkflowCatalog200WorkflowNames = {[key: string]: string};
+
 export type GetWorkflowCatalog200 = {
-  /** Each workflow available in this catalog */
+  /** Each workflow available in this catalog, sorted by name */
   workflows?: Workflow[];
+  /** Maps each workflow name and alias to the workflow name it resolves to */
+  workflowNames?: GetWorkflowCatalog200WorkflowNames;
 };
 
 export type GetWorkflowRunsParams = {

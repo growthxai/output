@@ -2004,9 +2004,16 @@
                   "properties": {
                     "workflows": {
                       "type": "array",
-                      "description": "Each workflow available in this catalog",
+                      "description": "Each workflow available in this catalog, sorted by name",
                       "items": {
                         "$ref": "#/components/schemas/Workflow"
+                      }
+                    },
+                    "workflowNames": {
+                      "type": "object",
+                      "description": "Maps each workflow name and alias to the workflow name it resolves to",
+                      "additionalProperties": {
+                        "type": "string"
                       }
                     }
                   }
@@ -2036,9 +2043,16 @@
                   "properties": {
                     "workflows": {
                       "type": "array",
-                      "description": "Each workflow available in this catalog",
+                      "description": "Each workflow available in this catalog, sorted by name",
                       "items": {
                         "$ref": "#/components/schemas/Workflow"
+                      }
+                    },
+                    "workflowNames": {
+                      "type": "object",
+                      "description": "Maps each workflow name and alias to the workflow name it resolves to",
+                      "additionalProperties": {
+                        "type": "string"
                       }
                     }
                   }

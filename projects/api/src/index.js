@@ -1599,9 +1599,14 @@ app.get(
  *               properties:
  *                 workflows:
  *                   type: array
- *                   description: Each workflow available in this catalog
+ *                   description: Each workflow available in this catalog, sorted by name
  *                   items:
  *                     $ref: '#/components/schemas/Workflow'
+ *                 workflowNames:
+ *                   type: object
+ *                   description: Maps each workflow name and alias to the workflow name it resolves to
+ *                   additionalProperties:
+ *                     type: string
  *       404:
  *         $ref: '#/components/responses/NotFound'
  *       500:
@@ -1626,9 +1631,14 @@ app.get( '/workflow/catalog/:id', async ( req, res ) => {
  *               properties:
  *                 workflows:
  *                   type: array
- *                   description: Each workflow available in this catalog
+ *                   description: Each workflow available in this catalog, sorted by name
  *                   items:
  *                     $ref: '#/components/schemas/Workflow'
+ *                 workflowNames:
+ *                   type: object
+ *                   description: Maps each workflow name and alias to the workflow name it resolves to
+ *                   additionalProperties:
+ *                     type: string
  *       404:
  *         $ref: '#/components/responses/NotFound'
  *       500:

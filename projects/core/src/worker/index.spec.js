@@ -11,7 +11,7 @@ const {
   createConnectionMock,
   createWorkerMock,
   flushDataMock,
-  hashSourceCodeMock,
+  hashCatalogMock,
   interruption,
   llmPricingRetrieverInstance,
   loadActivitiesMock,
@@ -146,7 +146,7 @@ const {
     createConnectionMock: vi.fn(),
     createWorkerMock: vi.fn(),
     flushDataMock: vi.fn().mockResolvedValue( undefined ),
-    hashSourceCodeMock: vi.fn().mockResolvedValue( 'catalog-hash' ),
+    hashCatalogMock: vi.fn().mockReturnValue( 'catalog-hash' ),
     interruption,
     llmPricingRetrieverInstance,
     loadActivitiesMock: vi.fn().mockResolvedValue( { activities: {}, options: 'activity-options-source' } ),
@@ -191,8 +191,8 @@ vi.mock( './config_provider.js', () => ( {
 vi.mock( './loader/workflows.js', () => ( { loadWorkflows: loadWorkflowsMock } ) );
 vi.mock( './loader/activities.js', () => ( { loadActivities: loadActivitiesMock } ) );
 vi.mock( './loader/hooks.js', () => ( { loadHooks: loadHooksMock } ) );
-vi.mock( './loader/tools.js', () => ( { hashSourceCode: hashSourceCodeMock } ) );
-vi.mock( './catalog_workflow/index.js', () => ( { createCatalog: createCatalogMock } ) );
+vi.mock( './catalog_workflow/index.js', () => ( { createCatalog: createCatalogMock, hashCatalog: hashCatalogMock } ) );
+vi.mock( '../../package.json', () => ( { default: { version: '9.8.7' } } ) );
 vi.mock( './bundle.js', () => ( { bundleWorkflows: bundleWorkflowsMock } ) );
 vi.mock( './create_connection.js', () => ( { createConnection: createConnectionMock } ) );
 vi.mock( './worker_initializer.js', () => ( { createWorker: createWorkerMock } ) );
@@ -301,8 +301,9 @@ describe( 'worker/index', () => {
       expect( bundleWorkflowsMock ).toHaveBeenCalledWith( generatedModules );
       expect( initCredentials ).toHaveBeenCalledOnce();
       expect( initTracing ).toHaveBeenCalledOnce();
-      expect( createCatalogMock ).toHaveBeenCalledWith( { workflows: [], activities: {} } );
-      expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
+      expect( createCatalogMock ).toHaveBeenCalledWith( [] );
+      expect( hashCatalogMock ).toHaveBeenCalledWith( { catalog: { workflowNames: [ 'demo' ] }, version: '9.8.7' } );
+      expect( mockLog.info ).toHaveBeenCalledWith( 'Output v9.8.7 - Starting worker...' );
       expect( createConnectionMock ).toHaveBeenCalledOnce();
       expect( setupClientConfigMock ).toHaveBeenCalledWith( {
         connection: mockConnection,
@@ -423,7 +424,7 @@ describe( 'worker/index', () => {
 
       expect( bundleWorkflowsMock ).toHaveBeenCalledWith( generatedModules );
       expect( createCatalogMock ).toHaveBeenCalledOnce();
-      expect( hashSourceCodeMock ).toHaveBeenCalledWith( '/test/caller/dir' );
+      expect( hashCatalogMock ).toHaveBeenCalledWith( { catalog: { workflowNames: [ 'demo' ] }, version: '9.8.7' } );
       expect( loadAllVarsMock ).not.toHaveBeenCalled();
       expect( setupInstrumentationMock ).not.toHaveBeenCalled();
       expect( initCredentials ).not.toHaveBeenCalled();

@@ -1,13 +1,12 @@
 import { loadActivities } from './loader/activities.js';
 import { loadWorkflows } from './loader/workflows.js';
 import { loadHooks } from './loader/hooks.js';
-import { hashSourceCode } from './loader/tools.js';
-import { createCatalog } from './catalog_workflow/index.js';
+import { createCatalog, hashCatalog } from './catalog_workflow/index.js';
+import { CatalogPublisher } from './catalog_workflow/catalog_publisher.js';
 import { init as initTracing } from '#tracing';
 import { bundleWorkflows } from './bundle.js';
 import { createChildLogger } from '#logger';
 import { setupInterruptionHandler, KillSignError } from './interruption.js';
-import { CatalogPublisher } from './catalog_workflow/catalog_publisher.js';
 import { mainEventBus } from '#bus';
 import { BusEventType } from '#consts';
 import { setupTelemetry, logIsolateSizing } from './telemetry.js';
@@ -26,6 +25,7 @@ import { createConnection } from './create_connection.js';
 import { loadAllVars, loadVars, safeLoadVars } from './config_provider.js';
 import { setupInstrumentation } from './otel/index.js';
 
+import packageJson from '../../package.json' with { type: 'json' };
 import './log_hooks.js';
 
 const log = createChildLogger( 'Worker' );
@@ -49,6 +49,8 @@ setupInterruptionHandler( abortController );
 const run = cb => signal.throwIfAborted() ?? cb();
 
 const execute = async () => {
+  log.info( `Output v${packageJson.version} - Starting worker...` );
+
   log.info( 'Setting up Temporal Logger...' );
   run( setupTemporalLogger );
 
@@ -76,10 +78,10 @@ const execute = async () => {
   const workflowBundle = await run( () => bundleWorkflows( { entrypoint, activityOptions, workflowOptions } ) );
 
   log.info( 'Creating workflows catalog...' );
-  const catalog = run( () => createCatalog( { workflows, activities } ) );
+  const catalog = run( () => createCatalog( workflows ) );
 
-  log.info( 'Computing catalog source code hash...' );
-  const catalogHash = await run( () => hashSourceCode( callerDir ) );
+  log.info( 'Computing catalog hash...' );
+  const catalogHash = run( () => hashCatalog( { catalog, version: packageJson.version } ) );
 
   if ( buildOnly ) {
     return;

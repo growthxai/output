@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { dirname } from 'node:path';
-import { METADATA_ACCESS_SYMBOL } from '#consts';
-import { Catalog, CatalogActivity, CatalogWorkflow } from './catalog.js';
+import { createHash } from 'node:crypto';
+import { Catalog, CatalogWorkflow } from './catalog.js';
 import { createChildLogger } from '#logger';
 
 const log = createChildLogger( 'Catalog' );
@@ -25,30 +24,28 @@ const convertToJsonSchema = schema => {
   }
 };
 
+const compareByName = ( a, b ) => a.name.localeCompare( b.name, 'en' );
+
 /**
- * Converts the list of workflows and the activities into the catalog information.
- *
- * This has information of all workflows and their activities from this worker.
+ * Converts the list of workflows into the catalog information, sorted by name.
  *
  * @param {object[]} workflows - The workflows objects, as they are returned from the loader module
- * @param {object} activities - The activities functions map with metadata, as they are returned from the loader module
  * @returns {Catalog} An catalog instance
  */
-export const createCatalog = ( { workflows, activities } ) =>
-  workflows.reduce( ( catalog, workflow ) =>
+export const createCatalog = workflows =>
+  workflows.toSorted( compareByName ).reduce( ( catalog, workflow ) =>
     catalog.addWorkflow( new CatalogWorkflow( {
       ...workflow,
       inputSchema: convertToJsonSchema( workflow.inputSchema ),
-      outputSchema: convertToJsonSchema( workflow.outputSchema ),
-      activities: Object.entries( activities )
-        .filter( ( [ k ] ) => k.startsWith( `${dirname( workflow.path )}#` ) )
-        .map( ( [ _, v ] ) => {
-          const metadata = v[METADATA_ACCESS_SYMBOL];
-          return new CatalogActivity( {
-            ...metadata,
-            inputSchema: convertToJsonSchema( metadata.inputSchema ),
-            outputSchema: convertToJsonSchema( metadata.outputSchema )
-          } );
-        } )
+      outputSchema: convertToJsonSchema( workflow.outputSchema )
     } ) )
   , new Catalog() );
+
+/**
+ * Create a hash from the catalog object together with the version of the framework.
+ * @param {object} args
+ * @param {object} args.catalog
+ * @param {string} args.version - Framework version
+ * @returns {string} The generated hash
+ */
+export const hashCatalog = ( { catalog, version } ) => createHash( 'sha256' ).update( JSON.stringify( { catalog, version } ) ).digest( 'hex' );
