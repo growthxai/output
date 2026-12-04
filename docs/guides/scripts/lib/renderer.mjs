@@ -57,6 +57,15 @@ function collapseExtraBlankLines( text ) {
   return mapOutside( FENCE_RE, text, segment => segment.replace( /\n{3,}/g, '\n\n' ) );
 }
 
+// Changesets link docs pages with absolute URLs, which the npm changelogs need.
+// On the docs site those links must be relative, so Mintlify routes and checks
+// them. Rewrite `](https://docs.output.ai/...)` to `](/...)` outside code.
+const DOCS_LINK_RE = /\]\(https:\/\/docs\.output\.ai(?:\/|(?=[#)]))/g;
+
+function relativizeDocsLinks( text ) {
+  return mapOutside( CODE_OR_FENCE_RE, text, segment => segment.replace( DOCS_LINK_RE, '](/' ) );
+}
+
 function renderPackageHeading( packages ) {
   const inner = packages.length === 0
     ? 'All packages'
@@ -65,7 +74,7 @@ function renderPackageHeading( packages ) {
 }
 
 function renderSummary( summary ) {
-  return escapeMdxText( collapseExtraBlankLines( demoteMarkdownHeadings( summary ) ) );
+  return escapeMdxText( relativizeDocsLinks( collapseExtraBlankLines( demoteMarkdownHeadings( summary ) ) ) );
 }
 
 function renderChangeGroup( { packages, summaries } ) {

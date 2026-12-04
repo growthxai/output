@@ -153,6 +153,27 @@ describe( 'renderChangeBlock', () => {
     expect( out ).toContain( 'if ( n < 4 ) {}' );
   } );
 
+  it( 'turns absolute docs links into relative paths but leaves code and other sites verbatim', () => {
+    const out = renderChangeBlock( {
+      packages: [ pkg( '@outputai/core' ) ],
+      summary: [
+        'See [Hooks](https://docs.output.ai/packages/core#hooks) and the [docs](https://docs.output.ai).',
+        'Also [home](https://docs.output.ai#start) and [npm](https://www.npmjs.com/package/@outputai/core).',
+        'Inline `[Hooks](https://docs.output.ai/packages/core)` stays.',
+        '```md',
+        '[Hooks](https://docs.output.ai/packages/core)',
+        '```'
+      ].join( '\n' )
+    } );
+
+    expect( out ).toContain( '[Hooks](/packages/core#hooks)' );
+    expect( out ).toContain( '[docs](/)' );
+    expect( out ).toContain( '[home](/#start)' );
+    expect( out ).toContain( '[npm](https://www.npmjs.com/package/@outputai/core)' );
+    expect( out ).toContain( '`[Hooks](https://docs.output.ai/packages/core)`' );
+    expect( out ).toContain( '```md\n[Hooks](https://docs.output.ai/packages/core)\n```' );
+  } );
+
   it( 'does not demote heading-like lines inside fenced code', () => {
     const out = renderChangeBlock( {
       packages: [ pkg( '@outputai/cli' ) ],
