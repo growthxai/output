@@ -14,6 +14,10 @@ vi.mock( '#utils/sleep.js', () => ( {
   sleep: vi.fn().mockResolvedValue( undefined )
 } ) );
 
+vi.mock( '#services/local_workflow_run.js', () => ( {
+  runLocalWorkflow: vi.fn()
+} ) );
+
 describe( 'workflow run command', () => {
   beforeEach( async () => {
     vi.clearAllMocks();
@@ -99,6 +103,28 @@ describe( 'workflow run command', () => {
       );
       expect( cmd.log ).toHaveBeenCalledWith( 'Executing workflow: my_workflow...' );
       expect( cmd.log ).toHaveBeenCalledWith( expect.stringMatching( /\n/ ) );
+    } );
+
+    it( 'routes a local run through the isolated runner and retains diagnostics in the JSON result', async () => {
+      const { cmd, postWorkflowRun, resolveInput } = await createCommand();
+      const { runLocalWorkflow } = await import( '#services/local_workflow_run.js' );
+      ( cmd as any ).parse.mockResolvedValue( {
+        args: { workflowName: 'my_workflow', scenario: 'smoke' },
+        flags: { catalog: 'probe', local: true }
+      } );
+      const result = {
+        v: '2', workflowId: 'wf-1', runId: 'run-1', status: 'completed', input: {}, output: 'ok',
+        trace: null, error: null, logDirectory: '/tmp/output-local'
+      } as const;
+      vi.mocked( runLocalWorkflow ).mockResolvedValue( result );
+
+      expect( await cmd.run() ).toEqual( result );
+      expect( runLocalWorkflow ).toHaveBeenCalledWith( expect.objectContaining( {
+        workflowName: 'my_workflow', scenario: 'smoke', catalog: 'probe'
+      } ) );
+      expect( cmd.log ).toHaveBeenCalledWith( 'Local run logs: /tmp/output-local' );
+      expect( postWorkflowRun ).not.toHaveBeenCalled();
+      expect( resolveInput ).not.toHaveBeenCalled();
     } );
 
     it( 'threads the resolved catalog to resolveInput and postWorkflowRun', async () => {
