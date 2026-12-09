@@ -53,6 +53,13 @@ describe( 'worker/replay', () => {
     expect( workers.otelOff.bundle.code ).not.toContain( 'OpenTelemetryInboundInterceptor' );
   } );
 
+  it( 'replays serial eval histories recorded before concurrent evaluation', async () => {
+    // Recorded on the pre-patch worker with a cached result and a second run with a terminal evaluator error.
+    const histories = readHistories( 'eval_serial' );
+    const results = await replayHistories( workers.otelOff, histories );
+    expect( results ).toEqual( histories.map( ( { workflowId } ) => ( { workflowId, error: undefined } ) ) );
+  }, 30_000 );
+
   it.each( [
     [ 'without OpenTelemetry', 'otel_off', 'otelOff' ],
     [ 'without OpenTelemetry, after turning it on', 'otel_off', 'otelOn' ],
