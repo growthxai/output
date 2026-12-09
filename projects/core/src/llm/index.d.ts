@@ -629,14 +629,17 @@ export function getProviderNames(): string[];
  *
  * The prompt file is resolved from the directory of the file calling the judge.
  */
-export type JudgeArgs = {
+export type JudgeArgs<Schema extends z.ZodType = z.ZodType> = {
   /** Prompt filename (without `.prompt` extension). */
   prompt: string;
   /** Variables to interpolate into the prompt. */
   variables?: PromptVariables;
   /** Output schema replacing the default one. It must keep the judged field and `reasoning`. */
-  schema?: z.ZodType;
+  schema?: Schema;
 };
+
+/** A judge result with the parsed custom schema output, when a schema was supplied. */
+type JudgeResult<Result, Schema extends z.ZodType> = Result & { data?: z.output<Schema> };
 
 /**
  * Ask an LLM judge for a verdict. The default schema is `{ verdict: 'pass' | 'partial' | 'fail', reasoning: string }`.
@@ -644,7 +647,10 @@ export type JudgeArgs = {
  * @param args - Judge arguments. See {@link JudgeArgs}.
  * @returns Verdict result with the judge reasoning.
  */
-export function judgeVerdict( args: JudgeArgs ): Promise<EvaluationVerdictResult>;
+export function judgeVerdict<Schema extends z.ZodType>(
+  args: JudgeArgs<Schema> & { schema: Schema }
+): Promise<EvaluationVerdictResult & { data: z.output<Schema> }>;
+export function judgeVerdict<Schema extends z.ZodType>( args: JudgeArgs<Schema> ): Promise<JudgeResult<EvaluationVerdictResult, Schema>>;
 
 /**
  * Ask an LLM judge for a numeric score. The default schema is `{ score: number, reasoning: string }`.
@@ -652,7 +658,10 @@ export function judgeVerdict( args: JudgeArgs ): Promise<EvaluationVerdictResult
  * @param args - Judge arguments. See {@link JudgeArgs}.
  * @returns Number result with the judge reasoning.
  */
-export function judgeScore( args: JudgeArgs ): Promise<EvaluationNumberResult>;
+export function judgeScore<Schema extends z.ZodType>(
+  args: JudgeArgs<Schema> & { schema: Schema }
+): Promise<EvaluationNumberResult & { data: z.output<Schema> }>;
+export function judgeScore<Schema extends z.ZodType>( args: JudgeArgs<Schema> ): Promise<JudgeResult<EvaluationNumberResult, Schema>>;
 
 /**
  * Ask an LLM judge for a true or false answer. The default schema is `{ result: boolean, reasoning: string }`.
@@ -660,7 +669,10 @@ export function judgeScore( args: JudgeArgs ): Promise<EvaluationNumberResult>;
  * @param args - Judge arguments. See {@link JudgeArgs}.
  * @returns Boolean result with the judge reasoning.
  */
-export function judgeBoolean( args: JudgeArgs ): Promise<EvaluationBooleanResult>;
+export function judgeBoolean<Schema extends z.ZodType>(
+  args: JudgeArgs<Schema> & { schema: Schema }
+): Promise<EvaluationBooleanResult & { data: z.output<Schema> }>;
+export function judgeBoolean<Schema extends z.ZodType>( args: JudgeArgs<Schema> ): Promise<JudgeResult<EvaluationBooleanResult, Schema>>;
 
 /**
  * Ask an LLM judge for a label. The default schema is `{ label: string, reasoning: string }`.
@@ -668,7 +680,10 @@ export function judgeBoolean( args: JudgeArgs ): Promise<EvaluationBooleanResult
  * @param args - Judge arguments. See {@link JudgeArgs}.
  * @returns String result with the judge reasoning.
  */
-export function judgeLabel( args: JudgeArgs ): Promise<EvaluationStringResult>;
+export function judgeLabel<Schema extends z.ZodType>(
+  args: JudgeArgs<Schema> & { schema: Schema }
+): Promise<EvaluationStringResult & { data: z.output<Schema> }>;
+export function judgeLabel<Schema extends z.ZodType>( args: JudgeArgs<Schema> ): Promise<JudgeResult<EvaluationStringResult, Schema>>;
 
 /**
  * Use an LLM model to generate text.

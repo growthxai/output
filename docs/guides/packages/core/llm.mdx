@@ -1150,7 +1150,7 @@ export const evaluateTopic = verify(
 );
 ```
 
-The prompt file is resolved from the directory of the file calling the judge. Each judge has a default output schema, and `schema` replaces it. See [LLM Judge Functions](/packages/core/evals#llm-judge-functions) for the schemas and returned result types.
+The prompt file is resolved from the directory of the file calling the judge. Each judge has a default output schema, and `schema` replaces it. When you supply a custom schema, the judge result includes the full parsed output in `data`, typed from that schema. Read `data` inside your evaluator to turn structured findings into feedback or other evaluation results. See [LLM Judge Functions](/packages/core/evals#llm-judge-functions) for the schemas and returned result types.
 
 ## API Reference
 
