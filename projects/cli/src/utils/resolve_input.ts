@@ -8,11 +8,12 @@ export type ResolveInputOptions = {
   inputFlag?: string;
   commandName: string;
   catalog?: string;
+  workflowPath?: string;
   json?: boolean;
 };
 
 export async function resolveInput( options: ResolveInputOptions ): Promise<unknown> {
-  const { workflowName, scenario, inputFlag, commandName, catalog, json } = options;
+  const { workflowName, scenario, inputFlag, commandName, catalog, workflowPath, json } = options;
 
   if ( inputFlag && scenario ) {
     return ux.error(
@@ -26,7 +27,7 @@ export async function resolveInput( options: ResolveInputOptions ): Promise<unkn
   }
 
   if ( scenario ) {
-    const resolution = await resolveScenarioPath( workflowName, scenario, undefined, undefined, catalog );
+    const resolution = await resolveScenarioPath( workflowName, scenario, undefined, workflowPath, catalog );
     if ( !resolution.found ) {
       return ux.error(
         getScenarioNotFoundMessage( workflowName, scenario, resolution.searchedPaths ),
