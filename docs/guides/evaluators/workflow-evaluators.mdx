@@ -220,10 +220,12 @@ Judge `.prompt` files live in the same `tests/evals/` directory as your evaluato
 
 | Function | Expected JSON fields |
 |----------|---------------------|
-| `judgeVerdict` | `{ verdict: 'pass'\|'partial'\|'fail', reasoning: string }` |
-| `judgeScore` | `{ score: number, reasoning: string }` |
-| `judgeBoolean` | `{ result: boolean, reasoning: string }` |
-| `judgeLabel` | `{ label: string, reasoning: string }` |
+| `judgeVerdict` | `{ reasoning: string, verdict: 'pass'\|'partial'\|'fail' }` |
+| `judgeScore` | `{ reasoning: string, score: number }` |
+| `judgeBoolean` | `{ reasoning: string, result: boolean }` |
+| `judgeLabel` | `{ reasoning: string, label: string }` |
+
+The default schemas declare `reasoning` first so models that follow the schema's field order can explain their assessment before committing to a judgment.
 
 Here's a judge prompt for topic evaluation:
 

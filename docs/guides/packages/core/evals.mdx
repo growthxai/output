@@ -226,10 +226,10 @@ export const evaluateTone = verify(
 
 | Function | Expected schema | Returns |
 |----------|----------------|---------|
-| `judgeVerdict` | `{ verdict: 'pass'\|'partial'\|'fail', reasoning: string }` | `EvaluationVerdictResult` |
-| `judgeScore` | `{ score: number, reasoning: string }` | `EvaluationNumberResult` |
-| `judgeBoolean` | `{ result: boolean, reasoning: string }` | `EvaluationBooleanResult` |
-| `judgeLabel` | `{ label: string, reasoning: string }` | `EvaluationStringResult` |
+| `judgeVerdict` | `{ reasoning: string, verdict: 'pass'\|'partial'\|'fail' }` | `EvaluationVerdictResult` |
+| `judgeScore` | `{ reasoning: string, score: number }` | `EvaluationNumberResult` |
+| `judgeBoolean` | `{ reasoning: string, result: boolean }` | `EvaluationBooleanResult` |
+| `judgeLabel` | `{ reasoning: string, label: string }` | `EvaluationStringResult` |
 
 All judge functions accept a `JudgeArgs` object:
 
