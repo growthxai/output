@@ -132,7 +132,7 @@ Every hook payload includes an **`eventId`** — a UUID v4 stamped per emit — 
 | `onWorkflowError` | A user workflow execution fails | `eventId`, `eventDate`, `workflowDetails`, `error` |
 | `onActivityStart` | An Output activity starts, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind` |
 | `onActivityEnd` | An Output activity completes successfully, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind` |
-| `onActivityError` | An Output activity fails, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind`, `error` |
+| `onActivityError` | An Output activity fails, including internal activities | `eventId`, `eventDate`, `activityInfo`, `workflowDetails`, `outputActivityKind`, `error`, `nonRetryable` |
 | `onHttpRequest` | A request made with `@outputai/core/http` ends, on success, error status, or network failure | Envelope with `HttpRequestEvent` under `payload`. See [HTTP - Request Events](/packages/core/http#request-events) |
 | `onHttpCost` | A cost is attached to a request with `addRequestCost` | Envelope with `HttpRequestCostEvent` under `payload`. See [Cost Events - HTTP](/costs/cost-events#http-request-cost) |
 | `onLLMRequest` | An LLM call made with `@outputai/core/llm` ends, on success or error | Envelope with `LLMRequestEvent` under `payload` (may include PII in the prompt and response; redact before logging or sending off-box). See [LLM - Request events](/packages/core/llm#llm-request-events) |
@@ -229,9 +229,11 @@ type WorkflowDetails = {
 
 **`onError` payload by `source`**
 
-- **`activity`** — `eventId`, `eventDate`, `source`, `activityInfo`, `workflowDetails`, `outputActivityKind`, `error`
+- **`activity`** — `eventId`, `eventDate`, `source`, `activityInfo`, `workflowDetails`, `outputActivityKind`, `error`, `nonRetryable`
 - **`workflow`** — `eventId`, `eventDate`, `source`, `workflowDetails`, `error`
 - **`runtime`** — `eventId`, `eventDate`, `source`, `error`
+
+For ordinary activity failures, `onActivityError` and activity-sourced `onError` set `nonRetryable` to `true` when the application failure is marked non-retryable or matches the effective activity retry policy's non-retryable error types. A policy match can come from a named constructor in an Output error's class hierarchy or from the application failure type sent to Temporal. The flag excludes attempt limits, timeouts, and cancellation.
 
 Activity, runtime, and workflow error hooks all receive `Error` instances. Workflow errors are still serialized to cross Temporal's sandbox boundary, then rehydrated before hooks run — so `name`, `message`, an optional recursive `cause`, and other enumerable diagnostic properties survive. The value is always a bare `Error`, not the original subclass (`instanceof FatalError` is false even when `error.name === 'FatalError'`). Use `error.name`, or `hasErrorType(error, FatalError)` from `@outputai/core`, to distinguish failure kinds.
 

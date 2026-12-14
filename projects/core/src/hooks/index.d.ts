@@ -157,6 +157,8 @@ export type ActivityEndHookPayload = ActivityPayloadBase;
 export interface ActivityErrorHookPayload extends ActivityPayloadBase {
   /** The error thrown. */
   error: Error;
+  /** Whether the application failure flag or activity retry policy makes the error non-retryable. */
+  nonRetryable: boolean;
 }
 
 /**

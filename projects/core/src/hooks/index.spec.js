@@ -94,7 +94,7 @@ describe( 'hooks/index', () => {
     } );
 
     const sourceCases = [
-      [ 'activity', BusEventType.ACTIVITY_ERROR, { activityInfo, workflowDetails, outputActivityKind: 'step' } ],
+      [ 'activity', BusEventType.ACTIVITY_ERROR, { activityInfo, workflowDetails, outputActivityKind: 'step', nonRetryable: true } ],
       [ 'workflow', BusEventType.WORKFLOW_ERROR, { workflowDetails } ],
       [ 'runtime', BusEventType.WORKER_ERROR, {} ]
     ];
@@ -145,7 +145,7 @@ describe( 'hooks/index', () => {
     const cases = [
       [ 'onActivityStart', onActivityStart, BusEventType.ACTIVITY_START, undefined ],
       [ 'onActivityEnd', onActivityEnd, BusEventType.ACTIVITY_END ],
-      [ 'onActivityError', onActivityError, BusEventType.ACTIVITY_ERROR, { error: new Error( 'activity failed' ) } ]
+      [ 'onActivityError', onActivityError, BusEventType.ACTIVITY_ERROR, { error: new Error( 'activity failed' ), nonRetryable: false } ]
     ];
 
     it.each( cases )( '%s calls the hook with the bus fields', ( name, registerHook, eventType, extraFields = {} ) => {
