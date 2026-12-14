@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ApplicationFailure, CompleteAsyncError } from '@temporalio/common';
+import { ApplicationFailure, CancelledFailure, CompleteAsyncError, ServerFailure } from '@temporalio/common';
 import { ActivitySpecialOutput, BusEventType, METADATA_ACCESS_SYMBOL } from '#consts';
 import { TransparentFatalError } from '#errors';
 
 const heartbeatMock = vi.hoisted( () => vi.fn() );
+const cancellationSignalMock = vi.hoisted( () => ( { aborted: false, reason: undefined } ) );
 const runWithContextMock = vi.hoisted( () => vi.fn().mockImplementation( async fn => fn() ) );
 const activityInfoMock = vi.hoisted( () => ( {
   workflowExecution: { workflowId: 'wf-1', runId: 'run-1' },
@@ -36,6 +37,7 @@ vi.mock( '@temporalio/activity', async importOriginal => {
     Context: {
       current: () => ( {
         info: activityInfoMock,
+        cancellationSignal: cancellationSignalMock,
         heartbeat: heartbeatMock
       } )
     }
@@ -81,6 +83,8 @@ describe( 'ActivityExecutionInterceptor', () => {
     activityInfoMock.workflowType = 'myWorkflow';
     activityInfoMock.workflowExecution.runId = 'run-1';
     activityInfoMock.attempt = 1;
+    cancellationSignalMock.aborted = false;
+    cancellationSignalMock.reason = undefined;
     delete activityInfoMock.retryPolicy;
     vi.useFakeTimers();
   } );
@@ -184,7 +188,8 @@ describe( 'ActivityExecutionInterceptor', () => {
       activityInfo: activityInfoMock,
       workflowDetails: workflowDetailsMock,
       outputActivityKind: 'step',
-      error
+      error,
+      nonRetryable: false
     } );
     expect( addEventErrorMock ).toHaveBeenCalledOnce();
     expect( addEventEndMock ).not.toHaveBeenCalled();
@@ -202,6 +207,22 @@ describe( 'ActivityExecutionInterceptor', () => {
     expect( thrown.cause ).toBe( cause );
   } );
 
+  it( 'emits the original activity error even when building the application failure throws', async () => {
+    const { ActivityExecutionInterceptor } = await import( './activity.js' );
+    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    const error = new Error();
+    const conversionError = new TypeError( 'cannot convert message' );
+    error.message = {
+      [Symbol.toPrimitive]() {
+        throw conversionError;
+      }
+    };
+
+    await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( error ) ) ).rejects.toBe( conversionError );
+    expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: false } ) );
+    expect( mainEventBusEmitMock.mock.lastCall[1].error ).toBe( error );
+  } );
+
   it( 'marks inherited configured error types as non-retryable', async () => {
     class ValidationError extends Error {}
     class SpecificValidationError extends ValidationError {}
@@ -217,14 +238,16 @@ describe( 'ActivityExecutionInterceptor', () => {
       type: 'SpecificValidationError',
       nonRetryable: true
     } );
+    expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: true } ) );
   } );
 
-  it( 'builds the ApplicationFailure from the error wrapped by TransparentFatalError, non-retryable without retry policy metadata', async () => {
+  it( 'reports a wrapped error as non-retryable on attempt one while the same error thrown directly remains retryable', async () => {
     const { ActivityExecutionInterceptor } = await import( './activity.js' );
     const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
     const cause = new TypeError( 'provider rejected request' );
     cause.code = 'EAUTH';
     const error = new TransparentFatalError( cause );
+    activityInfoMock.retryPolicy = { maximumAttempts: 3 };
     const next = vi.fn().mockRejectedValue( error );
 
     const thrown = await interceptor.execute( makeInput(), next ).catch( e => e );
@@ -247,14 +270,61 @@ describe( 'ActivityExecutionInterceptor', () => {
       activityInfo: activityInfoMock,
       workflowDetails: workflowDetailsMock,
       outputActivityKind: 'step',
-      error: cause
+      error: cause,
+      nonRetryable: true
     } );
+    expect( mainEventBusEmitMock.mock.lastCall[1].error ).toBe( cause );
+
+    await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( cause ) ) ).rejects.toMatchObject( { nonRetryable: false } );
+    expect( mainEventBusEmitMock ).toHaveBeenLastCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: false } ) );
+    expect( mainEventBusEmitMock.mock.lastCall[1].error ).toBe( cause );
   } );
 
-  it( 'rethrows existing Temporal failures unchanged', async () => {
+  it( 'matches the outgoing type even when the original error has no matching constructor in its prototype chain', async () => {
     const { ActivityExecutionInterceptor } = await import( './activity.js' );
     const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
-    const error = ApplicationFailure.nonRetryable( 'domain failed', 'DomainFailure', { reason: 'invalid' } );
+    const error = Object.assign( new Error( 'step failed' ), { constructor: { name: 'WireType' } } );
+    activityInfoMock.retryPolicy = { nonRetryableErrorTypes: [ 'WireType' ] };
+
+    await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( error ) ) )
+      .rejects.toMatchObject( { type: 'WireType', nonRetryable: false } );
+    expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: true } ) );
+  } );
+
+  it( 'ignores an anonymous parent with an empty retry policy entry', async () => {
+    const { ActivityExecutionInterceptor } = await import( './activity.js' );
+    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    class Transient extends ( [ class extends Error {} ][0] ) {}
+    activityInfoMock.retryPolicy = { nonRetryableErrorTypes: [ '' ] };
+
+    await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( new Transient() ) ) )
+      .rejects.toMatchObject( { type: 'Transient', nonRetryable: false } );
+    expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: false } ) );
+  } );
+
+  it.each( [
+    [ 'application flag', ApplicationFailure.nonRetryable( 'domain failed', 'DomainFailure' ), [], true ],
+    [ 'matching application type', ApplicationFailure.retryable( 'domain failed', 'DomainFailure' ), [ 'DomainFailure' ], true ],
+    [ 'nonmatching application type', ApplicationFailure.retryable( 'domain failed', 'Other' ), [ 'DomainFailure' ], false ],
+    [ 'normalized native type', new ServerFailure( 'server failed', false ), [ 'ServerFailure' ], true ],
+    [ 'missing application type', ApplicationFailure.create( { message: 'missing type' } ), [ '' ], true ],
+    [ 'empty application type', ApplicationFailure.retryable( 'empty type', '' ), [ '' ], true ],
+    [ 'saved application type', Object.assign( ApplicationFailure.retryable( 'domain failed', 'Other' ), {
+      failure: { applicationFailureInfo: { type: 'DomainFailure' } }
+    } ), [ 'DomainFailure' ], true ],
+    [ 'saved retryable flag', Object.assign( ApplicationFailure.nonRetryable( 'domain failed', 'DomainFailure' ), {
+      failure: { applicationFailureInfo: { nonRetryable: false, type: 'Other' } }
+    } ), [ 'DomainFailure' ], false ],
+    [ 'saved non-retryable flag', Object.assign( ApplicationFailure.retryable( 'domain failed', 'DomainFailure' ), {
+      failure: { applicationFailureInfo: { nonRetryable: true } }
+    } ), [], true ],
+    [ 'saved non-application failure', Object.assign( ApplicationFailure.nonRetryable( 'domain failed', 'DomainFailure' ), {
+      failure: { serverFailureInfo: { nonRetryable: false } }
+    } ), [ 'DomainFailure' ], false ]
+  ] )( 'rethrows existing Temporal failures unchanged and reports the retry decision for %s', async ( _, error, types, nonRetryable ) => {
+    const { ActivityExecutionInterceptor } = await import( './activity.js' );
+    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    activityInfoMock.retryPolicy = { nonRetryableErrorTypes: types };
     const next = vi.fn().mockRejectedValue( error );
 
     await expect( interceptor.execute( makeInput(), next ) ).rejects.toBe( error );
@@ -263,8 +333,41 @@ describe( 'ActivityExecutionInterceptor', () => {
       activityInfo: activityInfoMock,
       workflowDetails: workflowDetailsMock,
       outputActivityKind: 'step',
-      error
+      error,
+      nonRetryable
     } );
+    expect( mainEventBusEmitMock.mock.lastCall[1].error ).toBe( error );
+  } );
+
+  it( 'preserves a native rethrow when retry policy metadata cannot be read', async () => {
+    const { ActivityExecutionInterceptor } = await import( './activity.js' );
+    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    const error = ApplicationFailure.retryable( 'domain failed', 'DomainFailure' );
+    Object.defineProperty( activityInfoMock, 'retryPolicy', {
+      configurable: true,
+      get() {
+        throw new TypeError( 'policy unavailable' );
+      }
+    } );
+
+    await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( error ) ) ).rejects.toBe( error );
+    expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: false } ) );
+    expect( mainEventBusEmitMock.mock.lastCall[1].error ).toBe( error );
+  } );
+
+  it.each( [
+    [ 'cancellation error', new CancelledFailure( 'cancelled' ), 'CANCELLED', [ 'CancelledFailure' ], false ],
+    [ 'heartbeat conversion error', ApplicationFailure.nonRetryable( 'heartbeat failed' ), 'HEARTBEAT_DETAILS_CONVERSION_FAILED', [], false ],
+    [ 'ordinary application failure after a cancellation request', ApplicationFailure.nonRetryable( 'domain failed' ), 'CANCELLED', [], true ]
+  ] )( 'reports the expected retry decision for %s', async ( _, error, reason, types, nonRetryable ) => {
+    const { ActivityExecutionInterceptor } = await import( './activity.js' );
+    const interceptor = new ActivityExecutionInterceptor( { activities: makeActivities(), workflows: makeWorkflows() } );
+    cancellationSignalMock.aborted = true;
+    cancellationSignalMock.reason = new CancelledFailure( reason );
+    activityInfoMock.retryPolicy = { nonRetryableErrorTypes: types };
+
+    await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( error ) ) ).rejects.toBe( error );
+    expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable } ) );
   } );
 
   it( 'records async completion handoff as a trace end only', async () => {
