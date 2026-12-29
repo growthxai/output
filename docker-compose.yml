@@ -91,7 +91,7 @@ services:
         condition: service_healthy
       worker:
         condition: service_healthy
-    image: node:24.15.0-slim
+    image: node:24.24.0-slim
     networks:
       - main
     environment:
