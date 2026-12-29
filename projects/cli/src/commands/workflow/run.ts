@@ -1,7 +1,7 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { postWorkflowRun, type WorkflowResultResponse } from '#api/generated/api.js';
 import { formatWorkflowResult, isErrorStatus } from '#utils/format_workflow_result.js';
-import { createErrorFn, handleApiError } from '#utils/error_handler.js';
+import { createErrorFn, handleCommandError } from '#utils/error_handler.js';
 import { resolveInput } from '#utils/resolve_input.js';
 import { parseSearchAttributesFlag } from '#utils/search_attributes_flag.js';
 import { getRetryDelayFromResponse } from '#utils/header_utils.js';
@@ -49,6 +49,7 @@ export default class WorkflowRun extends Command {
     '<%= config.bin %> <%= command.id %> simple my_scenario --json',
     '<%= config.bin %> <%= command.id %> simple --input \'{"values":[1,2,3]}\'',
     '<%= config.bin %> <%= command.id %> simple --input input.json',
+    '<%= config.bin %> <%= command.id %> simple basic_input --local --json',
     '<%= config.bin %> <%= command.id %> simple --input \'{"key":"value"}\' --catalog my-catalog',
     '<%= config.bin %> <%= command.id %> simple basic_input --search-attributes \'{"ClientId":"acme"}\''
   ];
@@ -70,6 +71,10 @@ export default class WorkflowRun extends Command {
       description: 'Workflow input as JSON string or file path (overrides scenario)',
       required: false
     } ),
+    local: Flags.boolean( {
+      description: 'Build and execute once with an isolated, headless Temporal dev server',
+      exclusive: [ 'search-attributes' ]
+    } ),
     catalog: Flags.string( {
       char: 'c',
       aliases: [ 'task-queue' ],
@@ -89,16 +94,24 @@ export default class WorkflowRun extends Command {
   async run(): Promise<WorkflowResultResponse> {
     const { args, flags } = await this.parse( WorkflowRun );
 
-    const searchAttributes = parseSearchAttributesFlag( flags['search-attributes'] );
-
-    const input = await resolveInput( {
+    const inputOptions = {
       workflowName: args.workflowName,
       scenario: args.scenario,
       inputFlag: flags.input,
       commandName: 'run',
       catalog: flags.catalog,
       json: this.jsonEnabled()
-    } );
+    };
+
+    if ( flags.local ) {
+      const { runLocalWorkflow } = await import( '#services/local_workflow_run.js' );
+      const result = await runLocalWorkflow( inputOptions );
+      this.log( `Local run logs: ${result.logDirectory}` );
+      return this.showResult( result );
+    }
+
+    const searchAttributes = parseSearchAttributesFlag( flags['search-attributes'] );
+    const input = await resolveInput( inputOptions );
 
     this.log( `Executing workflow: ${args.workflowName}...` );
 
@@ -117,8 +130,10 @@ export default class WorkflowRun extends Command {
       this.error( 'API returned invalid response', { exit: 1 } );
     }
 
-    const data = response.data as WorkflowResultResponse;
+    return this.showResult( response.data as WorkflowResultResponse );
+  }
 
+  private showResult( data: WorkflowResultResponse ): WorkflowResultResponse {
     this.log( `\n${formatWorkflowResult( data )}` );
 
     if ( isErrorStatus( data.status ) ) {
@@ -129,7 +144,7 @@ export default class WorkflowRun extends Command {
   }
 
   async catch( error: Error ): Promise<void> {
-    return handleApiError( error, createErrorFn( this ), {
+    return handleCommandError( error, createErrorFn( this ), {
       404: 'Workflow not found. Check the workflow name.',
       500: 'Workflow execution failed.',
       503: 'Workflow service temporarily unavailable.'
