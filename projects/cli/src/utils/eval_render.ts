@@ -32,7 +32,12 @@ function renderEvaluator( evaluator: EvaluatorResult ): string[] {
   const prefix = evaluator.criticality === CRITICALITY.INFORMATIONAL ?
     `${COLORS.dim}(info)${COLORS.reset} ` :
     '';
-  lines.push( `    ${prefix}${evaluator.name}${padWithDots( evaluator.name, 24 )}${colorize( evaluator.verdict, style.color )}` );
+  const label = evaluator.error === undefined ? evaluator.verdict : 'error';
+  lines.push( `    ${prefix}${evaluator.name}${padWithDots( evaluator.name, 24 )}${colorize( label, style.color )}` );
+
+  if ( evaluator.error !== undefined ) {
+    lines.push( `      ${COLORS.dim}-> ${evaluator.error}${COLORS.reset}` );
+  }
 
   if ( evaluator.reasoning && evaluator.verdict !== VERDICT.PASS ) {
     lines.push( `      ${COLORS.dim}-> ${evaluator.reasoning}${COLORS.reset}` );
