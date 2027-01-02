@@ -7,8 +7,10 @@ import { ActivitySpecialOutput, BusEventType, METADATA_ACCESS_SYMBOL } from '#co
 import { mainEventBus } from '#bus';
 import { inheritsFromAnyNamedType } from '#helpers/errors';
 import { serializeError } from '#helpers/error_serializer';
-import { tryOrUndefined } from '#helpers/function';
+import { createChildLogger } from '#logger';
 import { FatalError, TransparentFatalError } from '#errors';
+
+const log = createChildLogger( 'ActivityInterceptor' );
 
 /*
   This interceptor wraps every activity execution with cross-cutting concerns:
@@ -102,18 +104,19 @@ export class ActivityExecutionInterceptor {
           nonRetryable: error instanceof FatalError || inheritsFromAnyNamedType( error, activityInfo.retryPolicy?.nonRetryableErrorTypes ?? [] ),
           details: [ { error: serializeError( unwrappedError, { dropKeys: [ 'stack' ] } ) } ]
         } );
-        state.nonRetryable = tryOrUndefined( () => {
+        try {
           const { aborted, reason } = Context.current().cancellationSignal;
           // The worker handles cancellation failures and heartbeat conversion cancellation outside the ordinary failure path.
-          if ( aborted && ( failure instanceof CancelledFailure || reason?.message === 'HEARTBEAT_DETAILS_CONVERSION_FAILED' ) ) {
-            return false;
+          if ( !( aborted && ( failure instanceof CancelledFailure || reason?.message === 'HEARTBEAT_DETAILS_CONVERSION_FAILED' ) ) ) {
+            // Temporal normalizes ordinary activity failures and its default converter reuses a saved failure proto.
+            const applicationFailure = ensureApplicationFailure( failure );
+            const failureInfo = applicationFailure.failure ? applicationFailure.failure.applicationFailureInfo : applicationFailure;
+            state.nonRetryable = !!failureInfo && ( failureInfo.nonRetryable === true ||
+              ( activityInfo.retryPolicy?.nonRetryableErrorTypes ?? [] ).includes( failureInfo.type ?? '' ) );
           }
-          // Temporal normalizes ordinary activity failures and its default converter reuses a saved failure proto.
-          const applicationFailure = ensureApplicationFailure( failure );
-          const failureInfo = applicationFailure.failure ? applicationFailure.failure.applicationFailureInfo : applicationFailure;
-          return !!failureInfo && ( failureInfo.nonRetryable === true ||
-            ( activityInfo.retryPolicy?.nonRetryableErrorTypes ?? [] ).includes( failureInfo.type ?? '' ) );
-        } ) ?? false;
+        } catch ( decisionError ) {
+          log.warn( 'Could not work out the retry decision', { activityType, error: serializeError( decisionError, { dropKeys: [ 'stack' ] } ) } );
+        }
         throw failure;
       } finally {
         mainEventBus.emit( BusEventType.ACTIVITY_ERROR, {

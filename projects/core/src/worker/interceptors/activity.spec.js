@@ -50,6 +50,9 @@ vi.mock( '#async_storage', () => ( {
   }
 } ) );
 
+const logWarnMock = vi.hoisted( () => vi.fn() );
+vi.mock( '#logger', () => ( { createChildLogger: () => ( { warn: logWarnMock } ) } ) );
+
 const addEventStartMock = vi.fn();
 const addEventEndMock = vi.fn();
 const addEventErrorMock = vi.fn();
@@ -353,6 +356,10 @@ describe( 'ActivityExecutionInterceptor', () => {
     await expect( interceptor.execute( makeInput(), vi.fn().mockRejectedValue( error ) ) ).rejects.toBe( error );
     expect( mainEventBusEmitMock ).toHaveBeenCalledWith( BusEventType.ACTIVITY_ERROR, expect.objectContaining( { nonRetryable: false } ) );
     expect( mainEventBusEmitMock.mock.lastCall[1].error ).toBe( error );
+    expect( logWarnMock ).toHaveBeenCalledExactlyOnceWith( 'Could not work out the retry decision', {
+      activityType: 'myWorkflow#myStep',
+      error: expect.objectContaining( { name: 'TypeError', message: 'policy unavailable' } )
+    } );
   } );
 
   it.each( [

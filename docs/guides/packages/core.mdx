@@ -233,7 +233,7 @@ type WorkflowDetails = {
 - **`workflow`** — `eventId`, `eventDate`, `source`, `workflowDetails`, `error`
 - **`runtime`** — `eventId`, `eventDate`, `source`, `error`
 
-For ordinary activity failures, `onActivityError` and activity-sourced `onError` set `nonRetryable` to `true` when the application failure is marked non-retryable or matches the effective activity retry policy's non-retryable error types. A policy match can come from a named constructor in an Output error's class hierarchy or from the application failure type sent to Temporal. The flag excludes attempt limits, timeouts, and cancellation.
+For ordinary activity failures, `onActivityError` and activity-sourced `onError` set `nonRetryable` to `true` when the application failure is marked non-retryable or matches the effective activity retry policy's non-retryable error types. A policy match can come from a named constructor in an Output error's class hierarchy or from the application failure type sent to Temporal. The flag excludes attempt limits, timeouts, and cancellation. If the worker builds the application failure but cannot work out the decision from it, the flag is `false` and the worker logs a warning.
 
 Activity, runtime, and workflow error hooks all receive `Error` instances. Workflow errors are still serialized to cross Temporal's sandbox boundary, then rehydrated before hooks run — so `name`, `message`, an optional recursive `cause`, and other enumerable diagnostic properties survive. The value is always a bare `Error`, not the original subclass (`instanceof FatalError` is false even when `error.name === 'FatalError'`). Use `error.name`, or `hasErrorType(error, FatalError)` from `@outputai/core`, to distinguish failure kinds.
 
