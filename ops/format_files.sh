@@ -14,7 +14,7 @@ print(){
 print "Format files" "Run"
 
 print "Linting"
-npm run lint:fix --silent --no-warn-ignored $@
+npm run lint:fix --silent -- --no-warn-ignored $@
 
 print "Ensuring EOF blank line"
 ./ops/ensure_eof_blank_line.sh $@
