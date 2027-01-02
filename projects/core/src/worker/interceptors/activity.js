@@ -1,5 +1,5 @@
 import { Context, activityInfo as activityInfoFn, ApplicationFailure } from '@temporalio/activity';
-import { CompleteAsyncError, TemporalFailure } from '@temporalio/common';
+import { CancelledFailure, CompleteAsyncError, TemporalFailure, ensureApplicationFailure } from '@temporalio/common';
 import { Storage } from '#async_storage';
 import * as Tracing from '#tracing';
 import { headersToObject } from './headers.js';
@@ -7,7 +7,10 @@ import { ActivitySpecialOutput, BusEventType, METADATA_ACCESS_SYMBOL } from '#co
 import { mainEventBus } from '#bus';
 import { inheritsFromAnyNamedType } from '#helpers/errors';
 import { serializeError } from '#helpers/error_serializer';
+import { createChildLogger } from '#logger';
 import { FatalError, TransparentFatalError } from '#errors';
+
+const log = createChildLogger( 'ActivityInterceptor' );
 
 /*
   This interceptor wraps every activity execution with cross-cutting concerns:
@@ -58,7 +61,8 @@ export class ActivityExecutionInterceptor {
     }
 
     const state = {
-      heartbeat: null
+      heartbeat: null,
+      nonRetryable: false
     };
 
     // Adds context accessible information
@@ -95,18 +99,30 @@ export class ActivityExecutionInterceptor {
       const unwrappedError = error instanceof TransparentFatalError ? error.cause : error;
 
       Tracing.addEventError( { id: traceId, details: unwrappedError, traceInfo } );
-      mainEventBus.emit( BusEventType.ACTIVITY_ERROR, { activityInfo, workflowDetails, outputActivityKind, error: unwrappedError } );
-
-      // Native Temporal errors are just re-thrown
-      if ( error instanceof TemporalFailure ) {
-        throw error;
+      try {
+        const failure = error instanceof TemporalFailure ? error : ApplicationFailure.fromError( unwrappedError, {
+          nonRetryable: error instanceof FatalError || inheritsFromAnyNamedType( error, activityInfo.retryPolicy?.nonRetryableErrorTypes ?? [] ),
+          details: [ { error: serializeError( unwrappedError, { dropKeys: [ 'stack' ] } ) } ]
+        } );
+        try {
+          const { aborted, reason } = Context.current().cancellationSignal;
+          // The worker handles cancellation failures and heartbeat conversion cancellation outside the ordinary failure path.
+          if ( !( aborted && ( failure instanceof CancelledFailure || reason?.message === 'HEARTBEAT_DETAILS_CONVERSION_FAILED' ) ) ) {
+            // Temporal normalizes ordinary activity failures and its default converter reuses a saved failure proto.
+            const applicationFailure = ensureApplicationFailure( failure );
+            const failureInfo = applicationFailure.failure ? applicationFailure.failure.applicationFailureInfo : applicationFailure;
+            state.nonRetryable = !!failureInfo && ( failureInfo.nonRetryable === true ||
+              ( activityInfo.retryPolicy?.nonRetryableErrorTypes ?? [] ).includes( failureInfo.type ?? '' ) );
+          }
+        } catch ( decisionError ) {
+          log.warn( 'Could not work out the retry decision', { activityType, error: serializeError( decisionError, { dropKeys: [ 'stack' ] } ) } );
+        }
+        throw failure;
+      } finally {
+        mainEventBus.emit( BusEventType.ACTIVITY_ERROR, {
+          activityInfo, workflowDetails, outputActivityKind, error: unwrappedError, nonRetryable: state.nonRetryable
+        } );
       }
-
-      const nonRetryable = error instanceof FatalError || inheritsFromAnyNamedType( error, activityInfo.retryPolicy?.nonRetryableErrorTypes ?? [] );
-      throw ApplicationFailure.fromError( unwrappedError, {
-        nonRetryable,
-        details: [ { error: serializeError( unwrappedError, { dropKeys: [ 'stack' ] } ) } ]
-      } );
     } finally {
       clearInterval( state.heartbeat );
     }
