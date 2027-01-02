@@ -5,6 +5,7 @@ import { loadAiSdkTextOptions, loadAiSdkImageOptions } from './ai_sdk_options.js
 import { drainStream } from './utils/stream.js';
 import { loadSkills } from './utils/skills.js';
 import { extractProviderToolIds } from './utils/tools.js';
+import { assertCompleteOutput } from './utils/output.js';
 import * as Validator from './validations.js';
 
 export const generateText = async args => {
@@ -18,10 +19,10 @@ export const generateText = async args => {
     name: 'generateText',
     prompt,
     toolIdsByName,
-    fn: ( { onStepEndHook } ) => AI.generateText( {
+    fn: async ( { onStepEndHook } ) => assertCompleteOutput( await AI.generateText( {
       ...options,
       onStepEnd: onStepEndHook
-    } )
+    } ), options.output )
   } );
 };
 
@@ -81,7 +82,7 @@ export const generateTextWithStreaming = async args => {
       }
 
       state.response.output = await stream.output;
-      return state.response;
+      return assertCompleteOutput( state.response, options.output );
     }
   } );
 };

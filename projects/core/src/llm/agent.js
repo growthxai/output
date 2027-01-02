@@ -6,6 +6,7 @@ import { drainStream } from './utils/stream.js';
 import { loadPrompt } from './prompt/loader.js';
 import { loadSkills } from './utils/skills.js';
 import { extractProviderToolIds } from './utils/tools.js';
+import { assertCompleteOutput } from './utils/output.js';
 import * as Validator from './validations.js';
 import { Logger } from '#runtime_logger';
 
@@ -15,6 +16,7 @@ export class Agent {
   #initialMessages;
   #store;
   #toolIdsByName;
+  #output;
 
   constructor( args ) {
     const { promptFile, promptObject, promptDir, variables, tools, output, stopWhen, messageStore } = Validator.parseAgentArgs( args );
@@ -35,6 +37,7 @@ export class Agent {
     this.#initialMessages = messages.filter( m => m.role === Role.USER );
     this.#store = messageStore ?? null;
     this.#toolIdsByName = extractProviderToolIds( aiOptions.tools );
+    this.#output = output;
   }
 
   async #combineWithPreviousMessages( messages ) {
@@ -63,6 +66,7 @@ export class Agent {
           ...( toolChoice && { toolChoice } ),
           onStepEnd: onStepEndHook
         } );
+        assertCompleteOutput( response, this.#output );
         if ( response.finishReason !== 'error' ) {
           await this.#storeMessages( messages.concat( response.responseMessages ?? [] ) );
         }
@@ -104,6 +108,7 @@ export class Agent {
         }
 
         state.response.output = await stream.output;
+        assertCompleteOutput( state.response, this.#output );
         if ( state.response.finishReason !== 'error' ) {
           await this.#storeMessages( messages.concat( state.response.responseMessages ?? [] ) );
         }

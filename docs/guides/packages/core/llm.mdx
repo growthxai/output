@@ -181,6 +181,12 @@ export const judgeSummaryQuality = evaluator({
 
 `output` contains the typed object matching your schema.
 
+### Structured output at the output limit
+
+A structured answer can fit its schema and still be cut short. When a response with a structured output ends with `finishReason: 'length'`, `generateText`, `generateTextWithStreaming`, `Agent.generate()`, and `Agent.generateWithStreaming()` throw `aiSdk.NoObjectGeneratedError` instead of returning it. The error is retryable and carries `text`, `response`, `usage`, and `finishReason`. Usage is still billed.
+
+Plain text, including `aiSdk.Output.text()`, is returned as usual. `streamText` and `Agent.stream()` do not throw for this: check `finishReason` on the stream result.
+
 ### Image Output
 
 Generate images from a prompt file with `generateImage`. Image prompt files use plain instructions, not chat role tags like `<system>` or `<user>`. Keep plain text as the first meaningful body content so Output selects [instruction mode](/prompts#prompt-body-modes):
@@ -496,7 +502,7 @@ interface MessageStore {
 `ModelMessage` is an AI SDK type (`aiSdk` / `ai`). There is no built-in store. Implement the interface in memory for a single process, or with your database for durable history.
 
 <Note>
-`generate()`, `generateWithStreaming()`, and `stream()` append messages to the message store only when `finishReason` is not `'error'`. Errored turns are not persisted.
+`generate()`, `generateWithStreaming()`, and `stream()` append messages to the message store only when `finishReason` is not `'error'`. Errored turns are not persisted, and neither are structured-output turns that `generate()` or `generateWithStreaming()` reject for [hitting the output limit](#structured-output-at-the-output-limit).
 </Note>
 
 ### When to Use Agent vs generateText
